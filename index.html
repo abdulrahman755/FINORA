@@ -16091,14 +16091,15 @@ function _matLoad(){
    {id:'cement',en:'Cement',ar:'الأسمنت',unit:'ton',sys:true}].forEach(d=>{
     if(!st.items.some(x=>x.id===d.id)) st.items.push(Object.assign({history:[]},d));
   });
-  const rank={gold:0,rebar:1,cement:2};
+  if(!st.silverSeen){ st.silverSeen=1; if(!st.items.some(x=>x.id==='p_silver')) st.items.push({id:'p_silver',en:'Silver',ar:'فضة',unit:'g',history:[]}); }
+  const rank={gold:0,p_silver:1,rebar:2,cement:3};
   st.items=st.items.map((x,i)=>({x,i})).sort((a,b)=>((rank[a.x.id]??9)-(rank[b.x.id]??9))||(a.i-b.i)).map(o=>o.x);
   st.items.forEach(x=>{ if(!Array.isArray(x.history)) x.history=[]; });
   MAT_STATE=st; return st;
 }
 function _matItem(id){ return _matLoad().items.find(x=>x.id===id); }
 function _matKarat(){ return _matLoad().karat||24; }
-function _matName(it){ if(it.id==='gold'){ const k=_matKarat(); return L('Gold '+k+'K','ذهب عيار '+k); } return it.name||L(it.en||'',it.ar||''); }
+function _matName(it){ if(it.id==='gold'){ const k=_matKarat(); return L('Gold '+k+'K','ذهب عيار '+k); } if(it.id==='p_silver') return L('Silver 999','فضة عيار 999'); return it.name||L(it.en||'',it.ar||''); }
 function _matUnit(it){ const u=MAT_UNITS[it.unit]; return u?L(u[0],u[1]):(it.unit||''); }
 function _matNum(v){
   let t=String(v==null?'':v).trim();
@@ -16137,8 +16138,8 @@ function _matSummary(){
 }
 function _matSpark(h,up){
   const pts=h.slice(-30).map(x=>x.p); if(pts.length<2) return '';
-  const mn=Math.min.apply(null,pts), mx=Math.max.apply(null,pts), W=64, H=22, r=(mx-mn)||1;
-  const xy=pts.map((v,i)=>(i/(pts.length-1)*W).toFixed(1)+','+(H-2-((v-mn)/r)*(H-4)).toFixed(1)).join(' ');
+  const mn=Math.min.apply(null,pts), mx=Math.max.apply(null,pts), W=64, H=22, r=(mx-mn)||1, flat=(mx-mn)/(Math.abs(mx)||1)<0.0005;   // a range under 0.05% is drawn as a flat line, not stretched to full height
+  const xy=pts.map((v,i)=>(i/(pts.length-1)*W).toFixed(1)+','+(flat?H/2:(H-2-((v-mn)/r)*(H-4))).toFixed(1)).join(' ');
   const col=up===0?'var(--muted)':(up>0?'var(--pos)':'var(--red)');
   return `<svg class="mat-spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><polyline points="${xy}" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
@@ -16148,7 +16149,7 @@ function _matAgo(d){
   return L(n+'d ago','منذ '+n+' يوم');
 }
 function _matRow(it){
-  const h=it.history, last=h[h.length-1], prev=h.length>1?h[h.length-2]:null, gold=it.id==='gold';
+  const h=it.history, last=h[h.length-1], prev=h.length>1?h[h.length-2]:null, gold=it.id==='gold', silver=it.id==='p_silver';
   let chip='', dir=0;
   if(last&&prev&&prev.p>0){
     const pct=(last.p-prev.p)/prev.p*100; dir=pct>0.005?1:(pct<-0.005?-1:0);
@@ -16162,10 +16163,11 @@ function _matRow(it){
     const sk=_matKarat();
     sub=`<div class="mat-sub2">${[24,21,18].filter(k=>k!==sk).map(k=>`<span>${k}K <b dir="ltr">${fmt(Math.round(p*k/24))}</b></span>`).join('')}<span>${L('Pound','الجنيه')} <b dir="ltr">${fmt(Math.round(p*21/24*8))}</b></span></div>`;
   }
+  if(silver&&last){ const p=last.p; sub=`<div class="mat-sub2"><span>925 <b dir="ltr">${fmt(Math.round(p*0.925*100)/100)}</b></span><span>800 <b dir="ltr">${fmt(Math.round(p*0.8*100)/100)}</b></span><span>${L('Kilo','الكيلو')} <b dir="ltr">${fmt(Math.round(p*1000))}</b></span></div>`; }
   const _gl=gold?_goldLiveLabel():null;
   const when=last&&_gl?`<span class="mat-when gold-live${_gl.stale?' stale':''}"><i class="gl-dot"></i>${_gl.txt}</span>`:last?`<span class="mat-when${stale?' stale':''}">${gold?L('Auto','تلقائي')+' · ':live?L('Live','لايف')+' · ':''}${_matAgo(last.d)}${stale?' · '+L('update','حدّث'):''}</span>`:`<span class="mat-when stale">${gold||live?L('Tap refresh to fetch','اضغط تحديث للجلب'):L('Tap to enter price','اضغط لإدخال السعر')}</span>`;
   return `<button type="button" class="mat-row" onclick="matOpen('${it.id}')">
-    <span class="mat-ico">${ic(gold?'cash':'package',16,'aria-hidden="true"')}</span>
+    <span class="mat-ico">${ic((gold||silver)?'cash':'package',16,'aria-hidden="true"')}</span>
     <span class="mat-main"><span class="mat-nm">${esc(_matName(it))}</span>${when}${sub}</span>
     <span class="mat-side"><span class="mat-pr"><span dir="ltr">${last?fmt(gold?last.p*_matKarat()/24:last.p):'—'}</span><small>${esc(unit)}</small></span>${chip}</span>
     ${_matSpark(h,dir)}
@@ -16194,9 +16196,7 @@ function renderMaterialsDashCard(){
         <button type="button" class="mat-ib" onclick="matRefreshGold()" aria-label="${L('Refresh gold','تحديث الذهب')}">${ic('refresh',14,'aria-hidden="true"')}</button>
         <button type="button" class="mat-ib" onclick="matAddOpen()" aria-label="${L('Add material','إضافة خامة')}">${ic('plus',14,'aria-hidden="true"')}</button>
       </span></div>
-    ${(typeof _matSecHtml==='function'?_matSecHtml(L('Materials','الخامات'),_matLoad().items.length):'')}
-    ${_matKaratBar()}
-    ${rows}
+    ${(typeof _matGroupsHtml==='function'?_matGroupsHtml():(_matKaratBar()+rows))}
     ${(typeof _matFxHtml==='function'?_matFxHtml():'')}
     ${(typeof _matFootHtml==='function'?_matFootHtml(noteHtml):noteHtml)}
   </div>`;
@@ -17508,7 +17508,7 @@ function fxEnsureRates(){
     .then(r=>r.ok?r.json():Promise.reject(r.status))
     .then(d=>{
       if(d && d.result==='success' && d.rates){
-        FX_STATE = { base:'EGP', rates:d.rates, fetchedAt:Date.now(), isFallback:false };
+        FX_STATE = { base:'EGP', rates:d.rates, fetchedAt:Date.now(), updatedAt:(+d.time_last_update_unix||0)*1000, isFallback:false };
         try{ localStorage.setItem(FX_KEY, JSON.stringify(FX_STATE)); }catch(e){ console.warn('[wdp-storage]', e); }
         if(currentView==='banks' && typeof renderView==='function') renderView();
       }
@@ -51416,7 +51416,7 @@ const ATT=(function(){
   // ── Preview: a professional attendance report for any date range ──
   // Status, check-in / check-out, hours, late / early-leave / overtime (from the saved work window, via winSplit),
   // weekly days off, month bands, a status filter, totals, and print / save-as-PDF.
-  let pv=null, pvC={}, pvTol=5;   // pvTol: differences under this many minutes are ignored (kept while the app is open)
+  let pv=null, pvC={}, pvTol=5, pvView='sheet';   // pvTol: differences under this many minutes are ignored (kept while the app is open)
   const pvKey=d=>dk(d.getFullYear(),d.getMonth(),d.getDate());
   const pvDate=k=>new Date(+k.slice(0,4),+k.slice(5,7)-1,+k.slice(8,10));
   const pvOk=k=>/^\d{4}-\d{2}-\d{2}$/.test(String(k||''));
@@ -51497,6 +51497,26 @@ const ATT=(function(){
     const ty=pt+ph-hpdMin/top*ph;
     return `<div class="pv-chartbox"><div class="pv-cht"><b>${L('Daily hours','ساعات كل يوم')}</b><span>${L('dashed line = target','الخط المتقطع = المستهدف')} ${esc(fmtDur(Math.round(hpdMin)))}</span></div><svg class="pv-chart" dir="ltr" viewBox="0 0 ${W} ${H}" role="img" aria-label="${L('Daily hours chart','مخطط ساعات كل يوم')}"><line class="tg" x1="0" x2="${W}" y1="${ty.toFixed(1)}" y2="${ty.toFixed(1)}"/>${g}${lab}</svg></div>`;
   }
+  // ── Sheet view: the same idea as the company attendance sheet (employee band, Day/Date/In/Out/Total/Deduction/Request/Description, totals) ──
+  const pvHM=m=>{ m=Math.round(Math.abs(m)); return Math.floor(m/60)+':'+('0'+(m%60)).slice(-2); };
+  const pvDMY=(k,short)=>{ const d=pvDate(k); return ('0'+d.getDate()).slice(-2)+'-'+d.toLocaleDateString(loc(),{month:'short'})+(short?'':'-'+d.getFullYear()); };
+  function pvEmp(){
+    let g={}, p={}; try{ g=_jpLoad()||{}; }catch(e){} try{ p=_jpProj()||{}; }catch(e){}
+    const t=v=>String(v||'').trim();
+    return {name:t(g.name), code:t(p.code||g.code), company:t(p.company||g.company||db.company), title:t(p.title||g.title), loc:t(p.loc)};
+  }
+  // required time = working days up to today (not weekly off, holiday, day off, sick or annual leave) x the daily target of that month
+  function pvRequired(keys){
+    const todayK=tk(); let mins=0, days=0, miss=0;
+    keys.forEach(k=>{
+      if(k>todayK) return;
+      const dt=pvDate(k), cfg=pvCfg(k); if(cfg.off.indexOf(dt.getDay())>=0) return;
+      const r=db.days[k]; if(r&&(r.s==='holiday'||r.s==='off'||r.s==='sick'||r.s==='leave')) return;
+      days++; mins+=Math.round((cfg.hpd||8)*60); if(!r&&k<todayK) miss++;
+    });
+    return {mins:mins,days:days,miss:miss};
+  }
+  function previewView(v){ if(v!=='sheet'&&v!=='cards') return; pvView=v; if(pv) pvRender(); }
   function pvRender(){
     load(); pvC={};
     const a=pvDate(pv.from), b=pvDate(pv.to), todayK=tk();
@@ -51509,7 +51529,7 @@ const ATT=(function(){
       if(r&&c[r.s]!==undefined){
         c[r.s]++; rec++;
         const x=info[k]=pvDay(k,r);
-        x.isLate=(r.s==='late')||x.late>=pvTol;               // one definition of "late" for the rows, the filter and the counters
+        x.isLate=(r.s==='late')||x.late>=pvTol;
         if(WORKING(r.s)&&r.i&&r.o&&x.mins>0){ mins+=x.mins; hdays++; }
         if(x.ot>=pvTol) otTot+=x.ot; if(x.isLate) lateN++; if(x.late>=pvTol) lateTot+=x.late;
       }
@@ -51517,6 +51537,7 @@ const ATT=(function(){
     const leaves=c.sick+c.leave+c.holiday+c.off, worked=c.present+c.late, rate=rateOf(c);
     const anyWin=keys.some(k=>pvCfg(k).win>0);
     const cfg0=pvCfg(keys[0]||tk());
+    const req=pvRequired(keys), diff=mins-req.mins;
     const match=(st,x)=>{
       if(pv.f==='all') return true; if(!st) return false;
       if(pv.f==='worked') return WORKING(st.k); if(pv.f==='late') return !!(x&&x.isLate);
@@ -51526,20 +51547,19 @@ const ATT=(function(){
     const multiMonth=pvKey(a).slice(0,7)!==pvKey(b).slice(0,7);
     const dur=m=>m>0?fmtDur(m):'';
     let shown=0, lastYm='';
-    const rows=keys.map(function(k){
+    const monthBand=(k,cols)=>{ const ym=k.slice(0,7); if(multiMonth&&ym!==lastYm){ lastYm=ym; return `<tr class="pv-mb"><td colspan="${cols}">${esc(pvDate(k).toLocaleDateString(loc(),{month:'long',year:'numeric'}))}</td></tr>`; } return ''; };
+    // ---- compact "cards" rows (the previous list look) ----
+    const buildCards=()=>keys.map(function(k){
       const r=db.days[k], st=r&&BY[r.s], dt=pvDate(k), x=info[k]||{};
       if(!match(st,x)) return '';
       const cfg=pvCfg(k), isOff=!st&&cfg.off.indexOf(dt.getDay())>=0;
       if(!st&&(pv.hide||pv.f!=='all')) return '';
       shown++;
-      const ym=k.slice(0,7); let band='';
-      if(multiMonth&&ym!==lastYm){ lastYm=ym; band=`<tr class="pv-mb"><td colspan="5">${esc(dt.toLocaleDateString(loc(),{month:'long',year:'numeric'}))}</td></tr>`; }
-      const w=!!st&&WORKING(st.k);
+      const band=monthBand(k,5), w=!!st&&WORKING(st.k);
       const dm=dt.toLocaleDateString(loc(),{day:'numeric',month:'short'}), wd=dt.toLocaleDateString(loc(),{weekday:'short'});
       const inT=w&&r.i?fmtT(r.i):'', outT=w&&r.o?fmtT(r.o):'';
       let hrs=''; if(w&&r.i&&r.o&&x.mins>0) hrs=fmtDur(x.mins); else if(w&&r.i&&!r.o&&k===todayK) hrs=L('Now','الآن');
       const chip=st?`<span class="pv-chip"><i></i>${esc(L(st.sEn,st.sAr))}</span>`:(isOff?`<span class="pv-none">${L('Weekly off','راحة أسبوعية')}</span>`:`<span class="pv-none">—</span>`);
-      // the difference sits right under the time it belongs to
       const lateT=x.late>=pvTol?`<small class="pv-dl ${st&&st.k==='late'?'warn':'soft'}">${esc(L(dur(x.late)+' late','تأخر '+dur(x.late)))}</small>`:'';
       const endT=x.early>=pvTol?`<small class="pv-dl warn">${esc(L(dur(x.early)+' early','مبكر '+dur(x.early)))}</small>`:(x.ot>=pvTol?`<small class="pv-dl ot">${esc(L(dur(x.ot)+' over','أوفر '+dur(x.ot)))}</small>`:'');
       const permT=x.perm?`<small class="pv-dl perm">${L('Permission','إذن')}</small>`:'';
@@ -51547,6 +51567,30 @@ const ATT=(function(){
       const cls=(st?'att-st-'+st.k:'pv-empty')+(isOff?' pv-off':'')+(k===todayK?' pv-today':'')+(sub?' pv-hn':'');
       return `${band}<tr class="${cls}"><td class="pv-d"><b>${esc(dm)}</b><small>${esc(wd)}</small></td><td class="pv-s">${chip}${permT}</td><td class="pv-t">${inT?esc(inT)+lateT:'—'}</td><td class="pv-t">${outT?esc(outT)+endT:'—'}</td><td class="pv-h">${hrs?esc(hrs):'—'}</td></tr>${sub}`;
     }).join('');
+    // ---- company-sheet rows: Day | Date | In | Out | Total | Deduction | Request | Description ----
+    const buildSheet=()=>keys.map(function(k){
+      const r=db.days[k], st=r&&BY[r.s], dt=pvDate(k), x=info[k]||{};
+      if(!match(st,x)) return '';
+      const cfg=pvCfg(k), isOff=!st&&cfg.off.indexOf(dt.getDay())>=0;
+      if(!st&&(pv.hide||pv.f!=='all')) return '';
+      shown++;
+      const band=monthBand(k,8), w=!!st&&WORKING(st.k);
+      const wd=dt.toLocaleDateString(loc(),{weekday:'short'});
+      const hasIn=w&&r.i, hasOut=w&&r.o;
+      const inT=hasIn?fmtT(r.i):'--:--', outT=hasOut?fmtT(r.o):'--:--';
+      const tot=(hasIn&&hasOut&&x.mins>0)?pvHM(x.mins):(hasIn&&!hasOut&&k===todayK?L('Now','الآن'):'--:--');
+      const ded=[];
+      if(st&&st.k==='absent') ded.push(`<span class="d-abs">${L('Absence','غياب')}</span>`);
+      if(x.late>=pvTol) ded.push(`<span class="d-late">${L('Late','تأخر')} ${esc(dur(x.late))}</span>`);
+      if(x.early>=pvTol) ded.push(`<span class="d-late">${L('Early','مبكر')} ${esc(dur(x.early))}</span>`);
+      const reqT=(st&&(st.k==='leave'||st.k==='sick'||st.k==='holiday'||st.k==='off'))?esc(L(st.sEn,st.sAr)):(x.perm?L('Permission','إذن'):(isOff?`<span class="pv-none">${L('Weekly off','راحة أسبوعية')}</span>`:''));
+      const cls=(st?'att-st-'+st.k:(isOff?'pv-off':'pv-empty'))+(k===todayK?' pv-today':'');
+      return `${band}<tr class="${cls}"><td class="sh-d">${esc(wd)}</td><td class="sh-dt" dir="ltr">${esc(pvDMY(k,pv.from.slice(0,4)===pv.to.slice(0,4)))}</td><td class="sh-io${hasIn?' on'+(x.late>=pvTol?' warn':''):''}">${esc(inT)}</td><td class="sh-io${hasOut?' on':''}">${esc(outT)}</td><td class="sh-t">${esc(tot)}</td><td class="sh-x">${ded.join(' ')||'—'}</td><td class="sh-r">${reqT||'—'}</td><td class="sh-n"><span class="pv-ntx">${r&&r.n?esc(r.n):''}</span></td></tr>`;
+    }).join('');
+    const bodyRows=pvView==='sheet'?buildSheet():buildCards();
+    // ---- header blocks ----
+    const emp=pvEmp();
+    const empHtml=(emp.name||emp.company||emp.title||emp.loc)?`<div class="pv-emp">${(emp.name||emp.code)?`<div class="pv-emp-n" dir="auto">${esc((emp.code?emp.code+' – ':'')+emp.name)}</div>`:''}<div class="pv-emp-g">${[[L('Company','الشركة'),emp.company],[L('Position','المنصب'),emp.title],[L('Location','الموقع'),emp.loc]].filter(x=>x[1]).map(x=>`<div><small>${x[0]}</small><b dir="auto">${esc(x[1])}</b></div>`).join('')}</div></div>`:'';
     const hpdMin=Math.round((cfg0.hpd||8)*60);
     const cn=(k,lbl,val,sub)=>`<div class="pv-cn att-st-${k}"><i></i><span>${lbl}</span><b>${val}</b>${sub?`<em>${sub}</em>`:''}</div>`;
     const hero=`<div class="pv-hero"><div class="pv-ringbox">${pvDonut(rate)}<small>${L('Attendance rate','معدل الحضور')}</small></div><div class="pv-cnts">`
@@ -51563,11 +51607,28 @@ const ATT=(function(){
     const infoLine=anyWin
       ?`<div class="pv-info"><b>${L('Work window','نافذة الدوام')}</b> ${wk.length===1?(function(){ const q=wk[0].split('|'); return '<bdi>'+esc(q[0])+'</bdi>'+L(' – ',' إلى ')+'<bdi>'+esc(q[1])+'</bdi>'; })():esc(L('varies by month','تختلف حسب الشهر'))} · <b>${L('Target','المستهدف')}</b> ${esc(fmtDur(hpdMin))}/${L('day','يوم')}${offNames?' · <b>'+L('Weekly off','الراحة')+'</b> '+esc(offNames):''}<br>${L('Late, early and over are measured against the window; differences under '+pvTol+' minutes are ignored.','يُقاس التأخر والانصراف المبكر والزيادة بالنسبة للنافذة، وتُتجاهل الفروق الأقل من '+pvTol+' دقيقة.')}</div>`
       :`<div class="pv-info">${L('Set your work start and end in Pay settings to see late arrivals and overtime here.','حدّد بداية ونهاية الدوام في إعدادات الراتب لتظهر هنا مرات التأخر والأوفر تايم.')}</div>`;
+    const tolPick=anyWin?`<div class="pv-tol"><span>${L('Ignore differences under','تجاهل الفروق الأقل من')}</span>${[5,10,15,30].map(n=>`<button type="button" class="pv-tb${pvTol===n?' on':''}" onclick="ATT.previewTol(${n})">${L(n+' min',n+' د')}</button>`).join('')}</div>`:'';
+    let annLeft=null; try{ const ls=leaveStats(); if(ls&&ls.lc&&ls.lc.annual>0) annLeft=ls.lc.annual-ls.annUsed; }catch(e){}
+    const tc=(lbl,val,cls,sub)=>`<div class="pv-tc ${cls||''}"><small>${lbl}</small><b>${val}</b>${sub?`<em>${sub}</em>`:''}</div>`;
+    const totals=`<div class="pv-tot"><div class="pv-tot-h"><span>${L('Totals','الإجماليات')}</span>${annLeft!==null?`<span class="pv-tot-l">${L('Annual leave left','رصيد الإجازة الاعتيادية')}: <b>${annLeft}</b> ${L('days','يوم')}</span>`:''}</div><div class="pv-tot-g">`
+      +tc(L('Working hours','ساعات العمل'),pvHM(mins),'')
+      +tc(L('Required hours','الساعات المطلوبة'),pvHM(req.mins),'',L(req.days+' working days to date',req.days+' يوم عمل حتى اليوم'))
+      +tc(L('Difference','الفرق'),(diff<0?'−':'+')+pvHM(diff),diff<0?'bad':'ok',diff<0?L('short','عجز'):L('ahead','زيادة'))
+      +tc(L('Absence','الغياب'),c.absent,c.absent?'bad':'',L('days','أيام'))
+      +tc(L('Unrecorded','بدون تسجيل'),req.miss,req.miss?'warn':'',L('working days','أيام عمل'))
+      +(anyWin?tc(L('Overtime','أوفر تايم'),pvHM(otTot),otTot>0?'ok':''):tc(L('Leaves','إجازات'),c.sick+c.leave,'',L('days','أيام')))
+      +`</div><div class="pv-tot-n">${L('Required = working days up to today (not weekly off, holiday or leave) × the daily target. Difference = working − required.','المطلوب = أيام العمل حتى اليوم (بدون الراحة الأسبوعية والعطلات والإجازات) × المستهدف اليومي. الفرق = ساعات العمل − المطلوب.')}</div></div>`;
     const chipB=(k,en,ar)=>`<button type="button" class="pv-cb${pv.chip===k?' on':''}" onclick="ATT.previewChip('${k}')">${L(en,ar)}</button>`;
     const fB=(k,en,ar,n)=>`<button type="button" class="pv-fb${pv.f===k?' on':''}" onclick="ATT.previewFilter('${k}')">${L(en,ar)} <em>${n}</em></button>`;
     const fmtL=d=>d.toLocaleDateString(loc(),{day:'numeric',month:'short',year:'numeric'});
     const period=fmtL(a)+' – '+fmtL(b);
     const clipped=Math.round((b-a)/86400000)+1>400;
+    const sheetHead=`<thead><tr><th>${L('Day','اليوم')}</th><th>${L('Date','التاريخ')}</th><th>${L('In','الحضور')}</th><th>${L('Out','الانصراف')}</th><th>${L('Total (hrs)','الإجمالي (س)')}</th><th>${L('Deduction','الخصم')}</th><th>${L('Request','الطلب')}</th><th>${L('Description','الوصف')}</th></tr></thead>`;
+    const cardsHead=`<colgroup><col style="width:21%"><col style="width:25%"><col style="width:18%"><col style="width:18%"><col style="width:18%"></colgroup><thead><tr><th>${L('Date','التاريخ')}</th><th>${L('Status','الحالة')}</th><th>${L('In','الحضور')}</th><th>${L('Out','الانصراف')}</th><th>${L('Hours','الساعات')}</th></tr></thead>`;
+    const table=shown?(pvView==='sheet'
+      ?`<div class="pv-sheetwrap table-scroll"><table class="pv-tbl psh">${sheetHead}<tbody>${bodyRows}</tbody>${mins>0?`<tfoot><tr><td colspan="4">${L('Total hours','إجمالي الساعات')}</td><td class="sh-t">${pvHM(mins)}</td><td colspan="3"></td></tr></tfoot>`:''}</table></div>`
+      :`<div class="pv-wrap"><table class="pv-tbl">${cardsHead}<tbody>${bodyRows}</tbody>${mins>0?`<tfoot><tr><td colspan="4">${L('Total · '+hdays+' working days','الإجمالي · '+hdays+' يوم عمل')}</td><td class="pv-h">${esc(fmtDur(mins))}</td></tr></tfoot>`:''}</table>${anyWin?`<div class="pv-fn">${L('Late, early-leave and overtime tags show differences of '+pvTol+' minutes or more.','تظهر وسوم التأخر والانصراف المبكر والأوفر تايم للفروق من '+pvTol+' دقيقة فأكثر.')}</div>`:''}</div>`)
+      :`<div class="pv-wrap"><div class="pv-emptybox">${L('No records match this period and filter','لا توجد سجلات تطابق هذه الفترة والفلتر')}</div></div>`;
     document.getElementById('modalContent').innerHTML=`<div class="modal-handle"></div>
       <div class="rq-modal att-sheet pv">
         <div class="modal-hdr">
@@ -51577,6 +51638,7 @@ const ATT=(function(){
           <button type="button" class="sheet-close-btn sq pv-noprint" onclick="closeModal()" aria-label="${L('Close','إغلاق')}">${ic('close',16)}</button>
         </div>
         <div class="pv-ph"><b>${L('Attendance report','تقرير الحضور')}</b><span dir="auto">${esc(db.company||'')}</span><span>${esc(period)}</span><small>${L('Generated','أُنشئ في')} ${esc(new Date().toLocaleString(loc(),{dateStyle:'medium',timeStyle:'short'}))}</small></div>
+        ${empHtml}
         <div class="pv-ctl pv-noprint">
           <div class="pv-chips">${chipB('month','Shown month','الشهر المعروض')}${chipB('prev','Previous month','الشهر السابق')}${chipB('week','Last 7 days','آخر 7 أيام')}${chipB('year','This year','هذه السنة')}${chipB('all','All records','كل السجلات')}</div>
           <div class="pv-range">
@@ -51584,12 +51646,16 @@ const ATT=(function(){
             <label><span>${L('To','إلى')}</span><input type="date" id="pvTo" value="${pv.to}" onchange="ATT.previewSet()"></label>
           </div>
         </div>
-        ${hero}${hrs3}${pvChart(keys,info,hpdMin)}${infoLine}${anyWin?`<div class="pv-tol pv-noprint"><span>${L('Ignore differences under','تجاهل الفروق الأقل من')}</span>${[5,10,15,30].map(n=>`<button type="button" class="pv-tb${pvTol===n?' on':''}" onclick="ATT.previewTol(${n})">${L(n+' min',n+' د')}</button>`).join('')}</div>`:''}
+        ${hero}${hrs3}${pvChart(keys,info,hpdMin)}
+        <div class="pv-print-only">${infoLine}</div>
+        <details class="pv-rules pv-noprint"><summary>${L('Calculation rules & tolerance','قواعد الحساب والتسامح')}</summary>${infoLine}${tolPick}</details>
         <div class="pv-ctl pv-noprint">
+          <div class="pv-seg" role="group" aria-label="${L('Table view','شكل الجدول')}"><button type="button" class="${pvView==='sheet'?'on':''}" onclick="ATT.previewView('sheet')">${ic('list',14,'aria-hidden="true"')} ${L('Sheet','شيت')}</button><button type="button" class="${pvView==='cards'?'on':''}" onclick="ATT.previewView('cards')">${ic('calendar',14,'aria-hidden="true"')} ${L('Cards','بطاقات')}</button></div>
           <div class="pv-filters">${fB('all','All','الكل',rec)}${fB('worked','Worked','حضور',worked)}${fB('late','Late','تأخير',lateN)}${fB('absent','Absent','غياب',c.absent)}${fB('leaves','Leaves & off','إجازات وراحة',leaves)}</div>
           <div class="pv-bar"><span>${L(keys.length+' days · '+rec+' recorded',keys.length+' يوم · '+rec+' مسجّل')}${clipped?' · '+L('first 400 days shown','أول 400 يوم'):''}</span><button type="button" class="pv-tg${pv.hide?' on':''}" onclick="ATT.previewToggle()">${L('Hide empty days','إخفاء الأيام الفارغة')}</button></div>
         </div>
-        <div class="pv-wrap">${shown?`<table class="pv-tbl"><colgroup><col style="width:21%"><col style="width:25%"><col style="width:18%"><col style="width:18%"><col style="width:18%"></colgroup><thead><tr><th>${L('Date','التاريخ')}</th><th>${L('Status','الحالة')}</th><th>${L('In','الحضور')}</th><th>${L('Out','الانصراف')}</th><th>${L('Hours','الساعات')}</th></tr></thead><tbody>${rows}</tbody>${mins>0?`<tfoot><tr><td colspan="4">${L('Total · '+hdays+' working days','الإجمالي · '+hdays+' يوم عمل')}</td><td class="pv-h">${esc(fmtDur(mins))}</td></tr></tfoot>`:''}</table>`:`<div class="pv-emptybox">${L('No records match this period and filter','لا توجد سجلات تطابق هذه الفترة والفلتر')}</div>`}</div>
+        ${table}
+        ${totals}
         <div class="modal-btns pv-noprint"><button type="button" class="mbtn save" onclick="ATT.previewPrint()">${ic('print',15)} ${L('Print / save as PDF','طباعة / حفظ PDF')}</button><button type="button" class="mbtn cancel" onclick="closeModal()">${L('Close','إغلاق')}</button></div>
       </div>`;
     document.getElementById('modalOverlay').style.display='flex';
@@ -51912,7 +51978,7 @@ const ATT=(function(){
     });
   }
   function reset(){ db=null; sel=''; coOpen=null; multi=false; rangeMode=false; rangeStart=''; msel=new Set(); payOpen=null; }
-  return {reset,render,dashCard,dashSummary,quickStrip,checkIn,checkOut,stamp,tUpd,clearT,noteChip,openPage,openDay,pick,saveDay,clearDay,quick,nav,goToday,setScope,setField,pickLogo,removeLogo,clearMonth,toggleCo,openPay,openLeave,leaveSave,jump,togglePayDays,payDraftSet,payTimeChange,paySave,toggleMulti,setRangeMode,clearSel,tapDay,openMulti,saveMulti,clearMulti,previewOpen,previewChip,previewSet,previewToggle,previewFilter,previewPrint,previewTol};
+  return {reset,render,dashCard,dashSummary,quickStrip,checkIn,checkOut,stamp,tUpd,clearT,noteChip,openPage,openDay,pick,saveDay,clearDay,quick,nav,goToday,setScope,setField,pickLogo,removeLogo,clearMonth,toggleCo,openPay,openLeave,leaveSave,jump,togglePayDays,payDraftSet,payTimeChange,paySave,toggleMulti,setRangeMode,clearSel,tapDay,openMulti,saveMulti,clearMulti,previewOpen,previewChip,previewSet,previewToggle,previewFilter,previewPrint,previewTol,previewView};
 })();
 // My Locations photos live in IndexedDB; carry them through the app's existing backup/restore
 // (which only knows localStorage) without ever writing them into localStorage.
@@ -65580,7 +65646,7 @@ function _fxLive(){
 // one snapshot per day per currency (EGP per 1 unit); returns true if anything changed
 function _fxSnap(){
   if(!_fxLive()) return false;
-  const h=_fxhLoad(), d=_matToday(); let ch=false;
+  const h=_fxhLoad(), d=_fxDay(); let ch=false;
   MAT_FX_CODES.forEach(c=>{
     const r=FX_STATE.rates[c]; if(!(r>0)) return;
     const p=Math.round(10000/r)/10000, a=(h[c]=Array.isArray(h[c])?h[c]:[]), last=a[a.length-1];
@@ -65607,7 +65673,7 @@ function matFxRefresh(){
   const now=Date.now(); if(now-_fxForcedAt<60000) return; _fxForcedAt=now;   // the free API asks for at most ~1 call/min
   fetch('https://open.er-api.com/v6/latest/EGP').then(r=>r.ok?r.json():Promise.reject(r.status)).then(d=>{
     if(d&&d.result==='success'&&d.rates&&d.rates.USD>0){
-      FX_STATE={ base:'EGP', rates:d.rates, fetchedAt:Date.now(), isFallback:false };
+      FX_STATE={ base:'EGP', rates:d.rates, fetchedAt:Date.now(), updatedAt:(+d.time_last_update_unix||0)*1000, isFallback:false };
       try{ localStorage.setItem(FX_KEY,JSON.stringify(FX_STATE)); }catch(e){}
       return true;
     }
@@ -65618,7 +65684,14 @@ function matFxRefresh(){
   });
 }
 let _matAboutOpen=false, _matFxNoteTxt='';
-function _matSecHtml(label,n,extra){ return `<div class="mat-sec"><b>${label}</b><em>${n}</em>${extra||''}</div>`; }
+// day key for a currency snapshot = the provider's own update day (the free rates API refreshes once a day),
+// so "change" compares one provider update with the previous one instead of two visits to the app
+function _fxDay(){
+  const u=(typeof FX_STATE!=='undefined'&&FX_STATE&&+FX_STATE.updatedAt)||0;
+  if(!u) return _matToday();
+  const t=new Date(u); return t.getFullYear()+'-'+('0'+(t.getMonth()+1)).slice(-2)+'-'+('0'+t.getDate()).slice(-2);
+}
+function _matSecHtml(label,n,cls,extra){ return `<div class="mat-sec${cls?' '+cls:''}"><b>${label}</b><em>${n}</em>${extra||''}</div>`; }
 function _matFxHtml(){
   _matFxNoteTxt='';
   try{
@@ -65626,45 +65699,61 @@ function _matFxHtml(){
     const st=(typeof FX_STATE!=='undefined')?FX_STATE:null;
     if(!st||!st.rates) return '';
     _fxShownAt=st.fetchedAt;
-    const h=_fxhLoad(), d=_matToday();
+    const h=_fxhLoad(), d=_fxDay(), up=+st.updatedAt||0, dl=_dtLocale('en-US');
+    const dShort=ms=>new Date(ms).toLocaleDateString(dl,{day:'numeric',month:'short'});
+    const kShort=k=>dShort(new Date(+k.slice(0,4),+k.slice(5,7)-1,+k.slice(8,10)).getTime());
     let status;
     if(st.isFallback||!st.fetchedAt) status=`<span class="mat-when stale">${L('Approximate','تقريبي')}</span>`;
-    else{
-      const age=Date.now()-st.fetchedAt;
-      const t=new Date(st.fetchedAt).toLocaleTimeString(_dtLocale('en-US'),{hour:'2-digit',minute:'2-digit'});
+    else if(up){
+      const fresh=Date.now()-up<36*3600*1000;
+      status=`<span class="mat-when ${fresh?'gold-live':'stale'}">${fresh?'<i class="gl-dot"></i>':''}${L('Rates as of ','أسعار بتاريخ ')}${esc(dShort(up))}</span>`;
+    }else{
+      const age=Date.now()-st.fetchedAt, t=new Date(st.fetchedAt).toLocaleTimeString(dl,{hour:'2-digit',minute:'2-digit'});
       status=age<3*3600*1000?`<span class="mat-when gold-live"><i class="gl-dot"></i>${L('Updated '+t,'آخر تحديث '+t)}</span>`:`<span class="mat-when stale">${L('Saved','محفوظ')} · ${_fxAgo(age)}</span>`;
     }
-    let anyPrev=false, n=0;
-    const cards=MAT_FX_CODES.map(function(c){
-      const r=st.rates[c]; if(!(r>0)) return '';
-      n++;
+    const data=MAT_FX_CODES.map(function(c){
+      const r=st.rates[c]; if(!(r>0)) return null;
       const p=1/r, a=Array.isArray(h[c])?h[c]:[];
       let prev=null; for(let i=a.length-1;i>=0;i--){ if(a[i].d<d){ prev=a[i]; break; } }
-      let chip='', dir=0;
-      if(prev&&prev.p>0&&!st.isFallback){
-        anyPrev=true;
-        const pct=(p-prev.p)/prev.p*100; dir=pct>0.005?1:(pct<-0.005?-1:0);
-        chip=`<span class="mat-chip ${dir>0?'up':dir<0?'dn':''}" dir="ltr">${dir===0?'•':((window.Delight&&Delight.arrow)?Delight.arrow(dir,pct):(dir>0?'▲':'▼'))} ${Math.abs(pct).toFixed(2)}%</span>`;
-      }
-      const nm=MAT_FX_NAMES[c]||[c,c];
-      return `<div class="mat-fxc"><div class="mat-fxc-top"><span class="mat-fxc-code" dir="ltr">${c}</span>${chip}</div><div class="mat-fxc-px"><span dir="ltr">${fmt(p)}</span><small>${esc(curLabel())}</small></div><div class="mat-fxc-bot"><span class="mat-fxc-nm">${L(nm[0],nm[1])}</span>${st.isFallback?'':_matSpark(a,dir)}</div></div>`;
+      let pct=null, dir=0;
+      if(prev&&prev.p>0&&!st.isFallback){ pct=(p-prev.p)/prev.p*100; dir=pct>0.005?1:(pct<-0.005?-1:0); }
+      return {c:c,p:p,a:a,prev:prev,pct:pct,dir:dir};
+    }).filter(Boolean);
+    if(!data.length) return '';
+    const cmp=data.filter(x=>x.pct!==null);
+    const allFlat=cmp.length===data.length && cmp.every(x=>x.dir===0);     // six identical "0.00%" chips look like a fault: say it once instead
+    const prevDay=cmp.length?cmp[0].prev.d:null;
+    const cards=data.map(function(x){
+      let chip='';
+      if(x.pct!==null&&!allFlat) chip=`<span class="mat-chip ${x.dir>0?'up':x.dir<0?'dn':''}" dir="ltr">${x.dir===0?'•':((window.Delight&&Delight.arrow)?Delight.arrow(x.dir,x.pct):(x.dir>0?'▲':'▼'))} ${Math.abs(x.pct).toFixed(2)}%</span>`;
+      const nm=MAT_FX_NAMES[x.c]||[x.c,x.c];
+      return `<div class="mat-fxc"><div class="mat-fxc-top"><span class="mat-fxc-code" dir="ltr">${x.c}</span>${chip}</div><div class="mat-fxc-px"><span dir="ltr">${fmt(x.p)}</span><small>${esc(curLabel())}</small></div><div class="mat-fxc-bot"><span class="mat-fxc-nm">${L(nm[0],nm[1])}</span>${st.isFallback?'':_matSpark(x.a,x.dir)}</div></div>`;
     }).join('');
-    if(!cards) return '';
+    const cmpLine=st.isFallback?'':(allFlat?`<div class="mat-fx-cmp">${L('No change since ','لا تغيّر منذ ')}<b>${esc(kShort(prevDay))}</b></div>`
+                    :(prevDay?`<div class="mat-fx-cmp">${L('Change vs ','التغيّر مقارنة بـ ')}<b>${esc(kShort(prevDay))}</b></div>`:''));
     _matFxNoteTxt=st.isFallback
       ?L('Currency rates: approximate built-in values are shown until a live fetch succeeds.','أسعار العملات: تُعرض قيم تقريبية مدمجة إلى أن ينجح الجلب المباشر.')
-      :(anyPrev?L('Currency rates are reference market rates (open.er-api.com); banks and the parallel market may differ.','أسعار العملات مرجعية من السوق (open.er-api.com)، وقد تختلف أسعار البنوك والسوق الموازية.')
-               :L('Currency rates are reference market rates (open.er-api.com); banks and the parallel market may differ. Change tracking starts today and compares with the previous day once there is one.','أسعار العملات مرجعية من السوق (open.er-api.com)، وقد تختلف أسعار البنوك والسوق الموازية. يبدأ تتبّع التغيّر من اليوم ويُقارن باليوم السابق عند توفّره.'));
-    return `<div class="mat-sec mat-sec-fx"><b>${L('Currencies','العملات')}</b><em>${n}</em>${status}</div><div class="mat-fx-grid">${cards}</div>`;
+      :L('Currency rates are daily reference rates (open.er-api.com) — they update once a day, unlike gold and silver; banks and the parallel market may differ. Change tracking compares each daily update with the previous one.','أسعار العملات مرجعية يومية (open.er-api.com) وتتحدّث مرة في اليوم بعكس الذهب والفضة، وقد تختلف أسعار البنوك والسوق الموازية. يقارن التتبّع كل تحديث يومي بالذي قبله.');
+    return `<div class="mat-sec mat-sec-fx"><b>${L('Currencies','العملات')}</b><em>${data.length}</em>${status}</div>${cmpLine}<div class="mat-fx-grid">${cards}</div>`;
   }catch(e){ try{_logErr('matFxHtml',e);}catch(_){} return ''; }
 }
 function _matFeedRowHtml(){
   const on=matFeedConfigured();
-  return `<div class="mat-feed${on?' on':''}"><i aria-hidden="true"></i><span>${on?L('Steel & cement feed connected','تحديث الحديد والأسمنت متصل'):L('Steel & cement: manual prices','الحديد والأسمنت: أسعار يدوية')}</span><button type="button" onclick="matPasteOpen()">${L('Paste report','لصق تقرير')}</button><button type="button" onclick="matFeedSetupOpen()">${on?L('Change','تغيير'):L('Connect','ربط')}</button></div>`;
+  return `<div class="mat-feed${on?' on':''}"><div class="mat-feed-t"><i aria-hidden="true"></i><span>${on?L('Steel & cement feed connected','تحديث الحديد والأسمنت متصل'):L('Steel & cement prices are entered manually','أسعار الحديد والأسمنت تُدخَل يدويًا')}</span></div><div class="mat-feed-b"><button type="button" onclick="matPasteOpen()">${ic('note',14,'aria-hidden="true"')} ${L('Paste report','لصق تقرير')}</button><button type="button" onclick="matFeedSetupOpen()">${ic('refresh',14,'aria-hidden="true"')} ${on?L('Change feed','تغيير الرابط'):L('Connect feed','ربط تلقائي')}</button></div></div>`;
 }
-// one footer: the feed status, then every explanatory note folded into a single "About these prices" block
+// sections: precious metals (gold + silver, with the karat picker) → construction & other (with the steel/cement feed) → currencies
+function _matGroupsHtml(){
+  const items=_matLoad().items, isPM=x=>x.id==='gold'||x.id==='p_silver';
+  const pm=items.filter(isPM), rest=items.filter(x=>!isPM(x));
+  let h='';
+  if(pm.length) h+=_matSecHtml(L('Precious metals','المعادن الثمينة'),pm.length)+_matKaratBar()+pm.map(_matRow).join('');
+  if(rest.length) h+=_matSecHtml(L('Construction & other','مواد البناء وغيرها'),rest.length,pm.length?'mat-sec-sep':'')+rest.map(_matRow).join('')+_matFeedRowHtml();
+  return h;
+}
+// one footer: every explanatory note folded into a single "About these prices" block
 function _matFootHtml(noteHtml){
   const fx=_matFxNoteTxt?`<div class="mat-note">${_matFxNoteTxt}</div>`:'';
-  return `<div class="mat-foot">${_matFeedRowHtml()}<details class="mat-about"${_matAboutOpen?' open':''} ontoggle="_matAboutOpen=this.open"><summary>${L('About these prices','عن هذه الأسعار')}</summary>${noteHtml}${fx}</details></div>`;
+  return `<div class="mat-foot"><details class="mat-about"${_matAboutOpen?' open':''} ontoggle="_matAboutOpen=this.open"><summary>${L('About these prices','عن هذه الأسعار')}</summary>${noteHtml}${fx}</details></div>`;
 }
 // ── Smart paste: read rebar / cement (and Ezz as a reference) from the text of a daily price report ──
 // Works on the usual Arabic wording of the Cabinet-portal reports (Masrawy, Sada El Balad, Arab Finance, ...) and the English
@@ -65873,6 +65962,87 @@ function matFeedSetupClear(){
 .pv .pv-tb.on{background:var(--primary);border-color:var(--primary);color:#fff}
 @media print{
   #printArea .pv .pv-hero,#printArea .pv .pv-chartbox,#printArea .pv .pv-info{break-inside:avoid}
+}
+</style>
+<style id="mat-fx-v2-css">
+/* Materials card v2: tidy section separators, steel/cement feed block, currency comparison line. */
+.mat-sec.mat-sec-sep{margin-top:8px;padding-top:14px;border-top:1px solid var(--border)}
+.mat-fx-cmp{padding:0 10px 8px;font-size:calc(11.5px*var(--app-text-scale,1));font-weight:600;color:var(--muted)}
+.mat-fx-cmp b{color:var(--sub);font-weight:800}
+.mat-feed{display:block;margin:10px 10px 4px;padding:11px 12px;border-radius:14px;background:var(--surface2);flex-wrap:nowrap}
+.mat-feed-t{display:flex;align-items:center;gap:8px;margin-bottom:9px;font-size:calc(12px*var(--app-text-scale,1));font-weight:700;color:var(--sub)}
+.mat-feed-t i{width:7px;height:7px;border-radius:50%;background:var(--orange);flex:none}
+.mat-feed.on .mat-feed-t i{background:var(--green)}
+.mat-feed-b{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mat-feed-b button{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--primary);font-family:inherit;font-size:calc(12.5px*var(--app-text-scale,1));font-weight:800;cursor:pointer;padding:0 8px}
+.mat-feed-b button svg{flex:none}
+</style>
+<style id="att-preview-v3-css">
+/* Company-sheet look: employee band, Day/Date/In/Out/Total/Deduction/Request/Description sheet, totals band. */
+.pv .pv-print-only{display:none}
+.pv .pv-emp{margin:0 0 12px;border-radius:14px;overflow:hidden;background:#27324d;color:#fff}
+.pv .pv-emp-n{padding:10px 14px 6px;font-size:calc(14px*var(--app-text-scale,1));font-weight:800;letter-spacing:.2px}
+.pv .pv-emp-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:0}
+.pv .pv-emp-g>div{padding:6px 14px 11px;min-width:0;border-inline-start:1px solid rgba(255,255,255,.14)}
+.pv .pv-emp-g>div:first-child{border-inline-start:0}
+.pv .pv-emp-g small{display:block;font-size:calc(10px*var(--app-text-scale,1));font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:rgba(255,255,255,.65)}
+[dir="rtl"] .pv .pv-emp-g small{letter-spacing:0}
+.pv .pv-emp-g b{display:block;margin-top:2px;font-size:calc(12.5px*var(--app-text-scale,1));font-weight:800;white-space:normal;overflow-wrap:anywhere}
+.pv .pv-rules{margin:0 0 10px;border:1px solid var(--border);border-radius:14px;background:var(--surface2);padding:0 12px}
+.pv .pv-rules>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px;padding:11px 0;font-size:calc(12.5px*var(--app-text-scale,1));font-weight:800;color:var(--sub)}
+.pv .pv-rules>summary::-webkit-details-marker{display:none}
+.pv .pv-rules>summary::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-inline-start:auto;transition:transform .2s}
+.pv .pv-rules[open]>summary::after{transform:rotate(-135deg)}
+.pv .pv-rules .pv-info{margin:0 0 10px;padding:0;background:none}
+.pv .pv-rules .pv-tol{margin:0 0 12px}
+.pv .pv-seg{display:flex;padding:3px;gap:3px;margin:0 0 10px;border:1px solid var(--border);border-radius:12px;background:var(--surface2)}
+.pv .pv-seg button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;border:0;border-radius:9px;background:transparent;color:var(--sub);font-family:inherit;font-size:calc(12.5px*var(--app-text-scale,1));font-weight:800;cursor:pointer}
+.pv .pv-seg button.on{background:var(--surface);color:var(--primary);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.pv .pv-sheetwrap{max-height:64vh;overflow:auto;border:1px solid var(--border);border-radius:14px;background:var(--surface);margin-bottom:12px}
+.pv .psh{width:100%;min-width:640px;table-layout:auto;border-collapse:separate;border-spacing:0;font-size:calc(12.5px*var(--app-text-scale,1))}
+.pv .psh th{position:sticky;top:0;z-index:3;padding:10px 7px;background:#27324d;color:#fff;text-align:start;border-bottom:1px solid rgba(255,255,255,.18);font-size:calc(11px*var(--app-text-scale,1));font-weight:800;letter-spacing:.3px;text-transform:uppercase;white-space:nowrap}
+[dir="rtl"] .pv .psh th{letter-spacing:0}
+.pv .psh td{padding:9px 7px;border-bottom:1px solid var(--border);border-inline-start:1px solid color-mix(in srgb,var(--border) 70%,transparent);background:var(--surface);white-space:nowrap;vertical-align:middle;font-variant-numeric:tabular-nums}
+.pv .psh td:first-child,.pv .psh th:first-child{position:sticky;inset-inline-start:0;z-index:2;border-inline-start:0}
+.pv .psh th:first-child{z-index:4}
+.pv .psh td.sh-d{font-weight:800}
+.pv .psh td.sh-io{text-align:center;color:var(--muted);font-weight:700}
+.pv .psh td.sh-io.on{background:color-mix(in srgb,var(--blue) 20%,var(--surface));color:var(--text)}
+.pv .psh td.sh-io.on.warn{background:color-mix(in srgb,var(--orange) 24%,var(--surface))}
+.pv .psh td.sh-t{text-align:center;font-weight:800}
+.pv .psh td.sh-n{white-space:normal;min-width:150px;max-width:260px;color:var(--sub);font-weight:600}
+.pv .psh .d-abs{color:var(--red);font-weight:800}
+.pv .psh .d-late{color:var(--orange);font-weight:800}
+.pv .psh tr.att-st-absent td{background:color-mix(in srgb,var(--c) 24%,var(--surface))}
+.pv .psh tr.att-st-absent td.sh-io{background:color-mix(in srgb,var(--c) 24%,var(--surface))}
+.pv .psh tr.att-st-leave td,.pv .psh tr.att-st-sick td,.pv .psh tr.att-st-holiday td,.pv .psh tr.att-st-off td{background:color-mix(in srgb,var(--c) 14%,var(--surface))}
+.pv .psh tr.att-st-late td:first-child,.pv .psh tr.att-st-present td:first-child{border-inline-start:3px solid var(--c)}
+.pv .psh tr.pv-off td{background:color-mix(in srgb,var(--blue) 13%,var(--surface2));color:var(--sub)}
+.pv .psh tr.pv-empty td{color:var(--muted)}
+.pv .psh tr.pv-today td:first-child{box-shadow:inset 0 0 0 2px var(--primary)}
+.pv .psh tr.pv-mb td{position:sticky;top:38px;z-index:1;background:var(--surface3);color:var(--sub);font-weight:800;text-transform:uppercase;letter-spacing:.4px;font-size:calc(11px*var(--app-text-scale,1))}
+.pv .psh tfoot td{padding:10px 9px;background:var(--surface2);border-top:1px solid var(--border);font-weight:800;color:var(--text)}
+.pv .psh tfoot td:first-child{position:sticky}
+.pv .pv-tot{margin:0 0 12px;border-radius:14px;overflow:hidden;background:#27324d;color:#fff}
+.pv .pv-tot-h{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:11px 14px 6px;font-size:calc(13px*var(--app-text-scale,1));font-weight:800}
+.pv .pv-tot-l{font-size:calc(11.5px*var(--app-text-scale,1));font-weight:700;color:rgba(255,255,255,.8)}
+.pv .pv-tot-l b{color:#fff}
+.pv .pv-tot-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:rgba(255,255,255,.14);margin-top:6px}
+.pv .pv-tc{padding:10px 12px;background:#2e3a58;min-width:0}
+.pv .pv-tc small{display:block;font-size:calc(10px*var(--app-text-scale,1));font-weight:800;letter-spacing:.3px;color:rgba(255,255,255,.68)}
+.pv .pv-tc b{display:block;margin-top:2px;font-size:calc(17px*var(--app-text-scale,1));font-weight:800;font-variant-numeric:tabular-nums}
+.pv .pv-tc em{display:block;font-style:normal;font-size:calc(10px*var(--app-text-scale,1));font-weight:600;color:rgba(255,255,255,.6)}
+.pv .pv-tc.bad b{color:#ff8c8c}.pv .pv-tc.ok b{color:#7ee2a8}.pv .pv-tc.warn b{color:#ffc766}
+.pv .pv-tot-n{padding:9px 14px 11px;font-size:calc(10.5px*var(--app-text-scale,1));font-weight:600;line-height:1.5;color:rgba(255,255,255,.62)}
+@media print{
+  #printArea .pv .pv-print-only{display:block!important}
+  #printArea .pv .pv-rules{display:none!important}
+  #printArea .pv .pv-sheetwrap{max-height:none!important;overflow:visible!important}
+  #printArea .pv .psh{min-width:0;width:100%;font-size:10.5px}
+  #printArea .pv .psh td,#printArea .pv .psh th{padding:6px 5px;white-space:normal}
+  #printArea .pv .psh td:first-child,#printArea .pv .psh th:first-child,#printArea .pv .psh th,#printArea .pv .psh tr.pv-mb td{position:static!important}
+  #printArea .pv .psh tfoot{display:table-row-group}
+  #printArea .pv .pv-emp,#printArea .pv .pv-tot{break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 </style>
 </body>
