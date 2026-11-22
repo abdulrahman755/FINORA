@@ -50979,7 +50979,9 @@ const ATT=(function(){
   }
   function durHTML(rec,onlyDone){
     if(!rec||!WORKING(rec.s)||!rec.i) return '';
-    if(rec.o){ const m=durMin(rec.i,rec.o); return m>0?`<div class="att-dur ok">${ic('clock',13)} ${L('Worked','ساعات العمل')} <b>${fmtDur(m)}</b></div>`:''; }
+    if(rec.o){ const m=durMin(rec.i,rec.o); if(!(m>0)) return ''; const std=Math.max(60,(payCfg().hpd||8)*60), pct=Math.min(100,Math.round(m/std*100)), d=m-std;
+      const vd=d>=15?`<em class="dv up">+${fmtDur(d)} ${L('overtime','إضافي')}</em>`:d<=-15?`<em class="dv dn">−${fmtDur(-d)} ${L('short','نقص')}</em>`:`<em class="dv ok">✓ ${L('Target met','اكتمل الدوام')}</em>`;
+      return `<div class="att-dur ok att-dur2"><div class="ad-top"><span class="ad-l">${ic('clock',13)} ${L('Worked today','ساعات العمل اليوم')}</span>${vd}</div><div class="ad-v"><b>${fmtDur(m)}</b><small>/ ${fmtDur(std)} ${L('target','المستهدف')}</small></div><span class="ad-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></span></div>`; }
     if(onlyDone) return '';
     { const std=Math.max(60,(payCfg().hpd||8)*60), el=Math.min(std,durMin(rec.i,nowT())), pct=Math.round(el/std*100);
       return `<div class="att-dur">${ic('clock',13)} ${L('Working now','يعمل حاليًا')}<span class="att-prog" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></span><small>${fmtDur(el)} / ${fmtDur(std)}</small></div>`; }
@@ -51297,7 +51299,8 @@ const ATT=(function(){
     const segBtns=QUICK.map(k=>{ const x=BY[k]; return `<button type="button" class="atp-sb att-st-${k}${trec&&trec.s===k?' on':''}" aria-pressed="${!!(trec&&trec.s===k)}" onclick="ATT.quick('${k}')">${ic(x.ic,15)}<span>${stLbl(x)}</span></button>`; }).join('');
     const _worked=c.present+c.late, _due=_worked+c.absent+c.sick+c.leave;
     const distBar=ST.map(x=>c[x.k]>0?`<i class="att-st-${x.k}" style="flex:${c[x.k]}"></i>`:'').join('');
-    const distRows=ST.map(x=>`<div class="atp-row att-st-${x.k}${c[x.k]?'':' zero'}"><i></i><span>${stLbl(x)}</span><b>${c[x.k]}</b></div>`).join('');
+    const _dTot=ST.reduce((a,x)=>a+(c[x.k]||0),0)||1;
+    const distRows=ST.map(x=>`<div class="atp-row att-st-${x.k}${c[x.k]?'':' zero'}" style="--w:${Math.round((c[x.k]||0)/_dTot*100)}%"><i></i><span>${stLbl(x)}</span><b>${c[x.k]}</b></div>`).join('');
     // calendar for the viewed month
     const first=(new Date(vy,vm,1).getDay()+1)%7;          // week starts on Saturday
     const days=new Date(vy,vm+1,0).getDate();
@@ -51318,7 +51321,7 @@ const ATT=(function(){
     const noteIn=k=>{ const d=parseInt(k.slice(8),10); return (k.indexOf(pre)===0&&d<=NOTE_CUT)||(k.indexOf(prePrev)===0&&d>NOTE_CUT); };
     const notes=Object.keys(db.days).filter(k=>noteIn(k)&&db.days[k]&&db.days[k].n).sort().map(k=>{
       const r=db.days[k], x=BY[r.s], carried=k.indexOf(pre)!==0;
-      return `<button type="button" class="att-note att-st-${r.s}" onclick="ATT.openDay('${k}')"><span class="att-note-d">${parseInt(k.slice(8),10)}</span><span class="att-note-b"><b>${x?esc(stLbl(x)):''}${carried?' · '+esc(noteMon):''}</b><span dir="auto">${esc(r.n)}</span></span></button>`;
+      return `<button type="button" class="att-note att-st-${r.s}" onclick="ATT.openDay('${k}')"><span class="att-note-d">${parseInt(k.slice(8),10)}</span><span class="att-note-b"><b>${x?esc(stLbl(x)):''}${carried?'<i class="att-note-m">'+esc(noteMon)+'</i>':''}</b><span dir="auto">${esc(r.n)}</span></span></button>`;
     }).join('');
     const sc=(k,en,ar)=>`<button type="button" class="att-seg${scope===k?' on':''}" aria-pressed="${scope===k}" onclick="ATT.setScope('${k}')">${L(en,ar)}</button>`;
     const isOpen = coOpen===null ? !db.company : coOpen;
@@ -51373,7 +51376,7 @@ const ATT=(function(){
         <div class="att-legend" aria-label="${L('Legend','دليل الألوان')}">${legend}</div>
       </div>
 
-      ${notes?`<div class="sc-card att-notes"><div class="att-lbl">${L('Notes this month','ملاحظات الشهر')}</div>${notes}</div>`:''}
+      ${notes?`<div class="sc-card att-notes"><div class="att-lbl att-nh"><span>${L('Notes this month','ملاحظات الشهر')}</span><em>${(notes.match(/class="att-note /g)||[]).length}</em></div>${notes}</div>`:''}
 
       ${leaveHTML()}
 
@@ -51416,7 +51419,7 @@ const ATT=(function(){
   // ── Preview: a professional attendance report for any date range ──
   // Status, check-in / check-out, hours, late / early-leave / overtime (from the saved work window, via winSplit),
   // weekly days off, month bands, a status filter, totals, and print / save-as-PDF.
-  let pv=null, pvC={}, pvTol=5, pvView='sheet';   // pvTol: differences under this many minutes are ignored (kept while the app is open)
+  let pv=null, pvC={}, pvTol=5, pvView='sheet', pvLast=null;   // pvTol: differences under this many minutes are ignored (kept while the app is open)
   const pvKey=d=>dk(d.getFullYear(),d.getMonth(),d.getDate());
   const pvDate=k=>new Date(+k.slice(0,4),+k.slice(5,7)-1,+k.slice(8,10));
   const pvOk=k=>/^\d{4}-\d{2}-\d{2}$/.test(String(k||''));
@@ -51516,13 +51519,55 @@ const ATT=(function(){
     });
     return {mins:mins,days:days,miss:miss};
   }
+  // ── Export & share ──
+  const pvCell=v=>{ v=String(v==null?'':v); return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; };
+  const pvLeaveKinds={leave:1,sick:1,holiday:1,off:1};
+  // CSV with the same columns as the sheet (24-hour times so Excel can read them); BOM keeps Arabic text intact
+  function previewExport(){
+    if(!pv||!pvLast) return; const P=pvLast;
+    const rows=[[L('Day','اليوم'),L('Date','التاريخ'),L('Status','الحالة'),L('In','الحضور'),L('Out','الانصراف'),L('Total (hrs)','الإجمالي (س)'),L('Deduction','الخصم'),L('Request','الطلب'),L('Description','الوصف')]];
+    P.keys.forEach(function(k){
+      const r=db.days[k], st=r&&BY[r.s], dt=pvDate(k), x=P.info[k]||{}, cfg=pvCfg(k);
+      const isOff=!st&&cfg.off.indexOf(dt.getDay())>=0, w=!!st&&WORKING(st.k);
+      const ded=[]; if(st&&st.k==='absent') ded.push(L('Absence','غياب')); if(x.late>=pvTol) ded.push(L('Late','تأخر')+' '+fmtDur(x.late)); if(x.early>=pvTol) ded.push(L('Early','مبكر')+' '+fmtDur(x.early));
+      const rq=(st&&pvLeaveKinds[st.k])?L(st.sEn,st.sAr):(x.perm?L('Permission','إذن'):'');
+      rows.push([dt.toLocaleDateString(loc(),{weekday:'long'}),k,st?L(st.sEn,st.sAr):(isOff?L('Weekly off','راحة أسبوعية'):''),w&&r.i?r.i:'',w&&r.o?r.o:'',(w&&r.i&&r.o&&x.mins>0)?pvHM(x.mins):'',ded.join(' · '),rq,(r&&r.n)||'']);
+    });
+    rows.push([]);
+    rows.push([L('Total hours','إجمالي الساعات'),'','','','',pvHM(P.mins)]);
+    rows.push([L('Required hours','الساعات المطلوبة'),'','','','',pvHM(P.req.mins)]);
+    rows.push([L('Difference','الفرق'),'','','','',(P.diff<0?'-':'+')+pvHM(P.diff)]);
+    rows.push([L('Absence (days)','الغياب (أيام)'),'','','','',P.c.absent]);
+    rows.push([L('Unrecorded working days','أيام عمل بدون تسجيل'),'','','','',P.req.miss]);
+    rows.push([L('Incomplete records','سجلات ناقصة'),'','','','',P.incN]);
+    const csv='\ufeff'+rows.map(r=>r.map(pvCell).join(',')).join('\r\n');
+    const name='Attendance_'+String(P.emp.company||'report').replace(/[^\w\u0600-\u06FF-]+/g,'_')+'_'+pv.from+'_'+pv.to+'.csv';
+    const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
+    try{ const f=new File([blob],name,{type:'text/csv'}); if(navigator.canShare&&navigator.canShare({files:[f]})){ navigator.share({files:[f],title:name}).catch(()=>{}); return; } }catch(e){}
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click();
+    setTimeout(function(){ try{ URL.revokeObjectURL(a.href); a.remove(); }catch(e){} },1500);
+    showToast(L('Excel file (CSV) exported','تم تصدير ملف Excel (CSV)'),'success');
+  }
+  // a short text summary for WhatsApp / e-mail
+  function previewShare(){
+    if(!pv||!pvLast) return; const P=pvLast, e=P.emp;
+    const lines=[L('Attendance report','تقرير الحضور')+(e.company?' — '+e.company:''),(e.name?((e.code?e.code+' – ':'')+e.name):''),P.period,'',
+      L('Worked','حضور')+': '+P.worked+' · '+L('Absent','غياب')+': '+P.c.absent+' · '+L('Leaves','إجازات')+': '+(P.c.sick+P.c.leave)+' · '+L('Late','تأخير')+': '+P.lateN,
+      L('Working hours','ساعات العمل')+': '+pvHM(P.mins)+' · '+L('Required','المطلوبة')+': '+pvHM(P.req.mins)+' · '+L('Difference','الفرق')+': '+(P.diff<0?'−':'+')+pvHM(P.diff)];
+    if(P.incN) lines.push(L('Incomplete records','سجلات ناقصة')+': '+P.incN);
+    const text=lines.filter((x,i)=>x||i===3).join('\n');
+    if(navigator.share){ navigator.share({title:lines[0],text:text}).catch(function(){}); return; }
+    const done=()=>showToast(L('Summary copied','تم نسخ الملخص'),'success');
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(function(){ try{ window.prompt(L('Copy the summary','انسخ الملخص'),text); }catch(_){} });
+    else { try{ window.prompt(L('Copy the summary','انسخ الملخص'),text); }catch(_){} }
+  }
   function previewView(v){ if(v!=='sheet'&&v!=='cards') return; pvView=v; if(pv) pvRender(); }
   function pvRender(){
     load(); pvC={};
     const a=pvDate(pv.from), b=pvDate(pv.to), todayK=tk();
     const keys=[]; for(let d=new Date(a); d<=b && keys.length<400; d.setDate(d.getDate()+1)) keys.push(pvKey(d));
     const c={}; ST.forEach(x=>{ c[x.k]=0; });
-    let mins=0, hdays=0, rec=0, otTot=0, lateN=0, lateTot=0;
+    let mins=0, hdays=0, rec=0, otTot=0, lateN=0, lateTot=0, incN=0;
     const info={};
     keys.forEach(k=>{
       const r=db.days[k];
@@ -51530,6 +51575,7 @@ const ATT=(function(){
         c[r.s]++; rec++;
         const x=info[k]=pvDay(k,r);
         x.isLate=(r.s==='late')||x.late>=pvTol;
+        x.inc=WORKING(r.s)&&((r.i&&!r.o&&k!==todayK)||(!r.i&&r.o)); if(x.inc) incN++;   // a day with only one of check-in / check-out
         if(WORKING(r.s)&&r.i&&r.o&&x.mins>0){ mins+=x.mins; hdays++; }
         if(x.ot>=pvTol) otTot+=x.ot; if(x.isLate) lateN++; if(x.late>=pvTol) lateTot+=x.late;
       }
@@ -51563,9 +51609,10 @@ const ATT=(function(){
       const lateT=x.late>=pvTol?`<small class="pv-dl ${st&&st.k==='late'?'warn':'soft'}">${esc(L(dur(x.late)+' late','تأخر '+dur(x.late)))}</small>`:'';
       const endT=x.early>=pvTol?`<small class="pv-dl warn">${esc(L(dur(x.early)+' early','مبكر '+dur(x.early)))}</small>`:(x.ot>=pvTol?`<small class="pv-dl ot">${esc(L(dur(x.ot)+' over','أوفر '+dur(x.ot)))}</small>`:'');
       const permT=x.perm?`<small class="pv-dl perm">${L('Permission','إذن')}</small>`:'';
+      const incT=x.inc?`<small class="pv-dl warn">${esc(r.i?L('No check-out','بدون انصراف'):L('No check-in','بدون حضور'))}</small>`:'';
       const sub=(r&&r.n)?`<tr class="pv-nr ${st?'att-st-'+st.k:''}"><td colspan="5"><span class="pv-ntx">${esc(r.n)}</span></td></tr>`:'';
       const cls=(st?'att-st-'+st.k:'pv-empty')+(isOff?' pv-off':'')+(k===todayK?' pv-today':'')+(sub?' pv-hn':'');
-      return `${band}<tr class="${cls}"><td class="pv-d"><b>${esc(dm)}</b><small>${esc(wd)}</small></td><td class="pv-s">${chip}${permT}</td><td class="pv-t">${inT?esc(inT)+lateT:'—'}</td><td class="pv-t">${outT?esc(outT)+endT:'—'}</td><td class="pv-h">${hrs?esc(hrs):'—'}</td></tr>${sub}`;
+      return `${band}<tr class="${cls}"><td class="pv-d"><b>${esc(dm)}</b><small>${esc(wd)}</small></td><td class="pv-s">${chip}${permT}${incT}</td><td class="pv-t">${inT?esc(inT)+lateT:'—'}</td><td class="pv-t">${outT?esc(outT)+endT:'—'}</td><td class="pv-h">${hrs?esc(hrs):'—'}</td></tr>${sub}`;
     }).join('');
     // ---- company-sheet rows: Day | Date | In | Out | Total | Deduction | Request | Description ----
     const buildSheet=()=>keys.map(function(k){
@@ -51585,7 +51632,7 @@ const ATT=(function(){
       if(x.early>=pvTol) ded.push(`<span class="d-late">${L('Early','مبكر')} ${esc(dur(x.early))}</span>`);
       const reqT=(st&&(st.k==='leave'||st.k==='sick'||st.k==='holiday'||st.k==='off'))?esc(L(st.sEn,st.sAr)):(x.perm?L('Permission','إذن'):(isOff?`<span class="pv-none">${L('Weekly off','راحة أسبوعية')}</span>`:''));
       const cls=(st?'att-st-'+st.k:(isOff?'pv-off':'pv-empty'))+(k===todayK?' pv-today':'');
-      return `${band}<tr class="${cls}"><td class="sh-d">${esc(wd)}</td><td class="sh-dt" dir="ltr">${esc(pvDMY(k,pv.from.slice(0,4)===pv.to.slice(0,4)))}</td><td class="sh-io${hasIn?' on'+(x.late>=pvTol?' warn':''):''}">${esc(inT)}</td><td class="sh-io${hasOut?' on':''}">${esc(outT)}</td><td class="sh-t">${esc(tot)}</td><td class="sh-x">${ded.join(' ')||'—'}</td><td class="sh-r">${reqT||'—'}</td><td class="sh-n"><span class="pv-ntx">${r&&r.n?esc(r.n):''}</span></td></tr>`;
+      return `${band}<tr class="${cls}"><td class="sh-d">${esc(wd)}</td><td class="sh-dt" dir="ltr">${esc(pvDMY(k,pv.from.slice(0,4)===pv.to.slice(0,4)))}</td><td class="sh-io${hasIn?' on'+(x.late>=pvTol?' warn':''):''}">${esc(inT)}</td><td class="sh-io${hasOut?' on':''}">${esc(outT)}</td><td class="sh-t">${esc(tot)}</td><td class="sh-x">${ded.join(' ')||'—'}</td><td class="sh-r">${reqT||'—'}</td><td class="sh-n">${x.inc?`<span class="pv-flag">${esc(r.i?L('No check-out','بدون انصراف'):L('No check-in','بدون حضور'))}</span>`:''}<span class="pv-ntx">${r&&r.n?esc(r.n):''}</span></td></tr>`;
     }).join('');
     const bodyRows=pvView==='sheet'?buildSheet():buildCards();
     // ---- header blocks ----
@@ -51610,13 +51657,16 @@ const ATT=(function(){
     const tolPick=anyWin?`<div class="pv-tol"><span>${L('Ignore differences under','تجاهل الفروق الأقل من')}</span>${[5,10,15,30].map(n=>`<button type="button" class="pv-tb${pvTol===n?' on':''}" onclick="ATT.previewTol(${n})">${L(n+' min',n+' د')}</button>`).join('')}</div>`:'';
     let annLeft=null; try{ const ls=leaveStats(); if(ls&&ls.lc&&ls.lc.annual>0) annLeft=ls.lc.annual-ls.annUsed; }catch(e){}
     const tc=(lbl,val,cls,sub)=>`<div class="pv-tc ${cls||''}"><small>${lbl}</small><b>${val}</b>${sub?`<em>${sub}</em>`:''}</div>`;
-    const totals=`<div class="pv-tot"><div class="pv-tot-h"><span>${L('Totals','الإجماليات')}</span>${annLeft!==null?`<span class="pv-tot-l">${L('Annual leave left','رصيد الإجازة الاعتيادية')}: <b>${annLeft}</b> ${L('days','يوم')}</span>`:''}</div><div class="pv-tot-g">`
+    const totals=`<div class="pv-tot"><div class="pv-tot-h"><span>${L('Totals','الإجماليات')}</span></div><div class="pv-tot-g">`
       +tc(L('Working hours','ساعات العمل'),pvHM(mins),'')
       +tc(L('Required hours','الساعات المطلوبة'),pvHM(req.mins),'',L(req.days+' working days to date',req.days+' يوم عمل حتى اليوم'))
       +tc(L('Difference','الفرق'),(diff<0?'−':'+')+pvHM(diff),diff<0?'bad':'ok',diff<0?L('short','عجز'):L('ahead','زيادة'))
       +tc(L('Absence','الغياب'),c.absent,c.absent?'bad':'',L('days','أيام'))
       +tc(L('Unrecorded','بدون تسجيل'),req.miss,req.miss?'warn':'',L('working days','أيام عمل'))
+      +tc(L('Incomplete','ناقصة'),incN,incN?'warn':'',L('missing in / out','حضور أو انصراف ناقص'))
       +(anyWin?tc(L('Overtime','أوفر تايم'),pvHM(otTot),otTot>0?'ok':''):tc(L('Leaves','إجازات'),c.sick+c.leave,'',L('days','أيام')))
+      +(anyWin?tc(L('Late arrivals','مرات التأخر'),lateN,lateN?'warn':'',lateTot>0?fmtDur(lateTot)+' '+L('total','إجمالي'):''):tc(L('Holidays / off','عطلات وراحة'),c.holiday+c.off,'',L('days','أيام')))
+      +(annLeft!==null?tc(L('Annual leave left','رصيد الاعتيادية'),annLeft,annLeft<0?'bad':'',L('days','أيام')):tc(L('Days recorded','أيام مسجّلة'),rec,'',L('in this period','في الفترة')))
       +`</div><div class="pv-tot-n">${L('Required = working days up to today (not weekly off, holiday or leave) × the daily target. Difference = working − required.','المطلوب = أيام العمل حتى اليوم (بدون الراحة الأسبوعية والعطلات والإجازات) × المستهدف اليومي. الفرق = ساعات العمل − المطلوب.')}</div></div>`;
     const chipB=(k,en,ar)=>`<button type="button" class="pv-cb${pv.chip===k?' on':''}" onclick="ATT.previewChip('${k}')">${L(en,ar)}</button>`;
     const fB=(k,en,ar,n)=>`<button type="button" class="pv-fb${pv.f===k?' on':''}" onclick="ATT.previewFilter('${k}')">${L(en,ar)} <em>${n}</em></button>`;
@@ -51629,6 +51679,7 @@ const ATT=(function(){
       ?`<div class="pv-sheetwrap table-scroll"><table class="pv-tbl psh">${sheetHead}<tbody>${bodyRows}</tbody>${mins>0?`<tfoot><tr><td colspan="4">${L('Total hours','إجمالي الساعات')}</td><td class="sh-t">${pvHM(mins)}</td><td colspan="3"></td></tr></tfoot>`:''}</table></div>`
       :`<div class="pv-wrap"><table class="pv-tbl">${cardsHead}<tbody>${bodyRows}</tbody>${mins>0?`<tfoot><tr><td colspan="4">${L('Total · '+hdays+' working days','الإجمالي · '+hdays+' يوم عمل')}</td><td class="pv-h">${esc(fmtDur(mins))}</td></tr></tfoot>`:''}</table>${anyWin?`<div class="pv-fn">${L('Late, early-leave and overtime tags show differences of '+pvTol+' minutes or more.','تظهر وسوم التأخر والانصراف المبكر والأوفر تايم للفروق من '+pvTol+' دقيقة فأكثر.')}</div>`:''}</div>`)
       :`<div class="pv-wrap"><div class="pv-emptybox">${L('No records match this period and filter','لا توجد سجلات تطابق هذه الفترة والفلتر')}</div></div>`;
+    pvLast={keys:keys,info:info,c:c,mins:mins,req:req,diff:diff,emp:emp,period:period,lateN:lateN,incN:incN,worked:worked};
     document.getElementById('modalContent').innerHTML=`<div class="modal-handle"></div>
       <div class="rq-modal att-sheet pv">
         <div class="modal-hdr">
@@ -51654,8 +51705,10 @@ const ATT=(function(){
           <div class="pv-filters">${fB('all','All','الكل',rec)}${fB('worked','Worked','حضور',worked)}${fB('late','Late','تأخير',lateN)}${fB('absent','Absent','غياب',c.absent)}${fB('leaves','Leaves & off','إجازات وراحة',leaves)}</div>
           <div class="pv-bar"><span>${L(keys.length+' days · '+rec+' recorded',keys.length+' يوم · '+rec+' مسجّل')}${clipped?' · '+L('first 400 days shown','أول 400 يوم'):''}</span><button type="button" class="pv-tg${pv.hide?' on':''}" onclick="ATT.previewToggle()">${L('Hide empty days','إخفاء الأيام الفارغة')}</button></div>
         </div>
-        ${table}
+        ${pvView==='sheet'&&shown?`<div class="pv-hint pv-noprint">${L('Swipe sideways to see Deduction, Request and Description','اسحب جانبًا لرؤية الخصم والطلب والوصف')}</div>`:''}${table}
         ${totals}
+        <div class="pv-actions pv-noprint"><button type="button" onclick="ATT.previewExport()">${ic('download',15)} ${L('Export Excel (CSV)','تصدير Excel (CSV)')}</button><button type="button" onclick="ATT.previewShare()">${ic('upload',15)} ${L('Share summary','مشاركة الملخص')}</button></div>
+        <div class="pv-sign"><div>${L('Employee signature','توقيع الموظف')}</div><div>${L('Manager signature','توقيع المدير')}</div><div>${L('Date','التاريخ')}</div></div>
         <div class="modal-btns pv-noprint"><button type="button" class="mbtn save" onclick="ATT.previewPrint()">${ic('print',15)} ${L('Print / save as PDF','طباعة / حفظ PDF')}</button><button type="button" class="mbtn cancel" onclick="closeModal()">${L('Close','إغلاق')}</button></div>
       </div>`;
     document.getElementById('modalOverlay').style.display='flex';
@@ -51978,7 +52031,7 @@ const ATT=(function(){
     });
   }
   function reset(){ db=null; sel=''; coOpen=null; multi=false; rangeMode=false; rangeStart=''; msel=new Set(); payOpen=null; }
-  return {reset,render,dashCard,dashSummary,quickStrip,checkIn,checkOut,stamp,tUpd,clearT,noteChip,openPage,openDay,pick,saveDay,clearDay,quick,nav,goToday,setScope,setField,pickLogo,removeLogo,clearMonth,toggleCo,openPay,openLeave,leaveSave,jump,togglePayDays,payDraftSet,payTimeChange,paySave,toggleMulti,setRangeMode,clearSel,tapDay,openMulti,saveMulti,clearMulti,previewOpen,previewChip,previewSet,previewToggle,previewFilter,previewPrint,previewTol,previewView};
+  return {reset,render,dashCard,dashSummary,quickStrip,checkIn,checkOut,stamp,tUpd,clearT,noteChip,openPage,openDay,pick,saveDay,clearDay,quick,nav,goToday,setScope,setField,pickLogo,removeLogo,clearMonth,toggleCo,openPay,openLeave,leaveSave,jump,togglePayDays,payDraftSet,payTimeChange,paySave,toggleMulti,setRangeMode,clearSel,tapDay,openMulti,saveMulti,clearMulti,previewOpen,previewChip,previewSet,previewToggle,previewFilter,previewPrint,previewTol,previewView,previewExport,previewShare};
 })();
 // My Locations photos live in IndexedDB; carry them through the app's existing backup/restore
 // (which only knows localStorage) without ever writing them into localStorage.
@@ -55586,8 +55639,24 @@ function _wdpRefreshDone(res){
     }
   }
 
+  // The pull must only start when the finger is on a surface that is really at its top. window.scrollY only
+  // covers the document: full-screen overlays (Notes / checklists) scroll inside their own container, so
+  // scrolling UP in a long list looked like a pull-down and fired the refresh by itself.
+  function _ptrInnerScrolled(t){
+    try{
+      if(t && t.closest && t.closest('#notesPageOverlay')) return true;   // Notes own their scroll: never pull-to-refresh there
+      for(let n=(t&&t.nodeType===1)?t:(t&&t.parentElement); n && n!==document.body && n!==document.documentElement; n=n.parentElement){
+        if(n.scrollTop>0){
+          const oy=getComputedStyle(n).overflowY;
+          if(oy==='auto'||oy==='scroll'||oy==='overlay') return true;
+        }
+      }
+    }catch(_){}
+    return false;
+  }
   function onStart(e){
     if(busy||window.scrollY>0) return;
+    if(_ptrInnerScrolled(e.target)) return;
     const overlay=document.getElementById('modalOverlay');
     if(overlay && overlay.style.display==='flex') return;
     if(document.getElementById('fabPicker')) return;
@@ -66043,6 +66112,109 @@ function matFeedSetupClear(){
   #printArea .pv .psh td:first-child,#printArea .pv .psh th:first-child,#printArea .pv .psh th,#printArea .pv .psh tr.pv-mb td{position:static!important}
   #printArea .pv .psh tfoot{display:table-row-group}
   #printArea .pv .pv-emp,#printArea .pv .pv-tot{break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+<style id="att-preview-v4-css">
+/* Professional extras: flags for incomplete days, action row, scroll hint, signature block for the printout. */
+.pv .pv-flag{display:inline-block;margin:0 0 3px;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--orange) 18%,var(--surface));color:var(--orange);font-size:calc(10.5px*var(--app-text-scale,1));font-weight:800;white-space:nowrap}
+.pv .psh td.sh-n .pv-flag{margin-inline-end:6px}
+.pv .pv-hint{display:none;margin:-4px 0 8px;font-size:calc(11px*var(--app-text-scale,1));font-weight:700;color:var(--muted)}
+@media (max-width:700px){.pv .pv-hint{display:block}}
+.pv .pv-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
+.pv .pv-actions button{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:44px;border-radius:13px;border:1px solid var(--border);background:var(--surface);color:var(--primary);font-family:inherit;font-size:calc(12.5px*var(--app-text-scale,1));font-weight:800;cursor:pointer;padding:0 8px}
+.pv .pv-sign{display:none}
+.pv .pv-tot-g{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media print{
+  #printArea .pv .pv-sign{display:grid!important;grid-template-columns:1fr 1fr 0.7fr;gap:28px;margin-top:34px;break-inside:avoid}
+  #printArea .pv .pv-sign div{border-top:1.5px solid #10151a;padding-top:6px;font-size:11px;font-weight:700;color:#46525d}
+  #printArea .pv .pv-flag{border:1px solid #d9a05a}
+}
+</style>
+<style id="att-premium">
+/* Attendance · premium polish (visual only, theme-aware, screen only so print/PDF is untouched) */
+@media screen{
+html body .atp .sc-card{border-radius:26px;border:1px solid color-mix(in srgb,var(--border) 65%,transparent);background:linear-gradient(180deg,var(--surface),color-mix(in srgb,var(--surface2) 50%,var(--surface)));box-shadow:0 1px 2px rgba(16,24,40,.04),0 22px 44px -26px rgba(16,24,40,.32)}
+html body .atp .att-lbl{font-size:calc(10.5px*var(--app-text-scale,1));font-weight:800;letter-spacing:.14em;color:var(--muted)}
+html body .atp-d{font-size:calc(22px*var(--app-text-scale,1));font-weight:800;letter-spacing:-.03em}
+html body .atp-today .att-time{border-radius:22px;padding:15px 14px;background:linear-gradient(150deg,color-mix(in srgb,var(--c) 11%,var(--surface)),var(--surface) 78%);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 14px 24px -18px var(--c)}
+html body .atp-today .att-time-ic{width:40px;height:40px;border-radius:13px}
+html body .atp-today .att-time-tx small{font-size:calc(10.5px*var(--app-text-scale,1));font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+html body .atp-today .att-time.set .att-time-tx b{font-size:calc(21px*var(--app-text-scale,1));font-weight:800;letter-spacing:-.02em}
+html body .atp-today .att-dur{border-radius:16px;padding:12px 14px;font-weight:800;font-variant-numeric:tabular-nums;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--green) 20%,transparent)}
+html body .atp-seg{padding:5px;gap:5px;border-radius:22px;background:color-mix(in srgb,var(--surface2) 80%,var(--border));box-shadow:inset 0 2px 5px rgba(16,24,40,.07)}
+html body .atp-seg>*{border-radius:17px;font-weight:700;transition:transform .15s ease,box-shadow .2s ease,background .2s ease}
+html body .atp-seg>*:active{transform:scale(.96)}
+html body .atp-seg>.on,html body .atp-seg>[aria-pressed="true"]{box-shadow:0 14px 22px -12px var(--c,var(--green))}
+html body .atp-more{font-weight:800;min-height:44px}
+html body .atp-sum .att-ring{width:108px;height:108px;box-shadow:0 18px 32px -16px color-mix(in srgb,var(--green) 75%,transparent)}
+html body .atp-sum .att-ring::before{inset:13px}
+html body .atp-sum .att-ring b{font-size:calc(26px*var(--app-text-scale,1));font-weight:800;letter-spacing:-.04em}
+html body .atp-sum .att-ring-tx>b{font-size:calc(17px*var(--app-text-scale,1));font-weight:800;letter-spacing:-.02em}
+html body .atp-sum .att-ring-tx>em{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:99px;font-style:normal;font-weight:800;font-size:calc(11.5px*var(--app-text-scale,1));background:color-mix(in srgb,var(--green) 12%,var(--surface));color:var(--green)}
+html body .atp-sum .att-hours{border-radius:22px;background:var(--surface2);border-color:transparent}
+html body .atp-sum .att-hours>span b{font-size:calc(21px*var(--app-text-scale,1));font-weight:800;letter-spacing:-.02em}
+html body .atp-note{padding:10px 12px;border-radius:12px;background:var(--surface2)}
+html body .att-notes{gap:10px}
+html body .att-note{position:relative;overflow:hidden;gap:14px;padding:13px 14px;border-radius:20px;border:1px solid color-mix(in srgb,var(--c) 18%,var(--border));background:linear-gradient(90deg,color-mix(in srgb,var(--c) 8%,var(--surface)),var(--surface) 60%);box-shadow:0 14px 24px -20px var(--c)}
+html body .att-note::before{content:"";position:absolute;inset-block:12px;inset-inline-start:0;width:4px;background:var(--c);border-start-end-radius:4px;border-end-end-radius:4px}
+html body .att-note-d{width:44px;height:44px;border-radius:15px;font-size:calc(19px*var(--app-text-scale,1));font-weight:800;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 30%,transparent)}
+html body .att-note-b{gap:3px}
+html body .att-note-b b{display:flex;align-items:center;gap:7px;font-size:calc(10.5px*var(--app-text-scale,1));font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+html body .att-note-b>span{font-size:calc(14.5px*var(--app-text-scale,1));font-weight:600;line-height:1.45;color:var(--text)}
+html body .att-note-m{font-style:normal;padding:2px 8px;border-radius:99px;letter-spacing:.04em;background:color-mix(in srgb,var(--c) 14%,var(--surface));color:var(--c)}
+/* report sheet */
+html body .pv-emp{border-radius:26px;background:radial-gradient(120% 150% at 0% 0%,#3a4c75 0,#1f2942 55%,#141b2e 100%);box-shadow:0 24px 40px -24px rgba(20,27,46,.85)}
+html body .pv-emp-n{font-size:calc(17px*var(--app-text-scale,1));font-weight:800;letter-spacing:-.01em}
+html body .pv-emp-g small{font-size:calc(10px*var(--app-text-scale,1));font-weight:800;letter-spacing:.14em;text-transform:uppercase;opacity:.62}
+html body .pv-emp-g b{font-weight:700;line-height:1.4}
+html body .pv-hero{padding:18px;border-radius:26px;background:var(--surface2);border:1px solid var(--border)}
+html body .pv-ringbox small{font-weight:800;letter-spacing:.02em}
+html body .pv-cn b{font-weight:800;font-variant-numeric:tabular-nums}
+html body .pv-cn span{font-weight:700}
+html body .pv-hrs3 .pv-k{border-radius:20px;background:var(--surface);border:1px solid var(--border);box-shadow:0 14px 24px -20px rgba(16,24,40,.55)}
+html body .pv-k small{font-size:calc(10px*var(--app-text-scale,1));font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+html body .pv-k b{font-size:calc(21px*var(--app-text-scale,1));font-weight:800;letter-spacing:-.02em}
+html body .pv-k.ot b{color:var(--green)}
+html body .modal-btns.pv-noprint .mbtn.save{min-height:54px;border-radius:18px;font-weight:800;background:linear-gradient(135deg,var(--green-light,var(--green)),var(--green-dark,var(--green)));box-shadow:0 18px 28px -14px var(--green)}
+html body .modal-btns.pv-noprint .mbtn.cancel{min-height:54px;border-radius:18px;font-weight:700}
+}
+</style>
+<style id="att-premium2">
+@media screen{
+@keyframes attUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+html body .atp .sc-card{animation:attUp .45s cubic-bezier(.2,.8,.2,1) both}
+@media (prefers-reduced-motion:reduce){html body .atp .sc-card{animation:none}}
+html body .atp-today{position:relative;overflow:hidden}
+html body .atp-today::before{content:"";position:absolute;inset:0 0 auto;height:4px;background:linear-gradient(90deg,var(--green-dark,var(--green)),var(--green-light,var(--green)))}
+html body .atp-sb{min-height:64px}
+html body .atp-sb.on{background:linear-gradient(160deg,color-mix(in srgb,var(--c) 80%,#fff),var(--c));box-shadow:0 14px 22px -12px var(--c),inset 0 1px 0 rgba(255,255,255,.35)}
+html body .att-dur2{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px;padding:14px 16px;border-radius:20px;background:linear-gradient(150deg,color-mix(in srgb,var(--green) 12%,var(--surface)),var(--surface))}
+html body .att-dur2 .ad-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+html body .att-dur2 .ad-l{display:flex;align-items:center;gap:6px;font-size:calc(11px*var(--app-text-scale,1));font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+html body .att-dur2 .dv{font-style:normal;padding:3px 10px;border-radius:99px;font-size:calc(11px*var(--app-text-scale,1));font-weight:800;background:color-mix(in srgb,var(--green) 14%,var(--surface));color:var(--green)}
+html body .att-dur2 .dv.up{background:color-mix(in srgb,var(--blue) 15%,var(--surface));color:var(--blue)}
+html body .att-dur2 .dv.dn{background:color-mix(in srgb,var(--orange) 16%,var(--surface));color:var(--orange)}
+html body .att-dur2 .ad-v{display:flex;align-items:baseline;gap:8px}
+html body .att-dur2 .ad-v b{font-size:calc(28px*var(--app-text-scale,1));font-weight:800;letter-spacing:-.03em;color:var(--text)}
+html body .att-dur2 .ad-v small{font-size:calc(12px*var(--app-text-scale,1));font-weight:700;color:var(--muted)}
+html body .att-dur2 .ad-bar{display:block;height:8px;border-radius:99px;overflow:hidden;background:color-mix(in srgb,var(--green) 14%,var(--surface2))}
+html body .att-dur2 .ad-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--green-dark,var(--green)),var(--green-light,var(--green)));transition:width .6s cubic-bezier(.2,.8,.2,1)}
+html body .atp-rows{gap:0 20px}
+html body .atp-row{position:relative;min-height:46px;padding-bottom:4px;border-bottom:0}
+html body .atp-row::before,html body .atp-row::after{content:"";position:absolute;inset-inline:0;bottom:0;height:3px;border-radius:99px}
+html body .atp-row::before{background:color-mix(in srgb,var(--c) 12%,var(--surface2))}
+html body .atp-row::after{inset-inline-end:auto;width:var(--w,0%);background:var(--c);transition:width .6s cubic-bezier(.2,.8,.2,1)}
+html body .atp-row i{width:10px;height:10px;box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 16%,transparent)}
+html body .atp-row b{font-size:calc(17px*var(--app-text-scale,1));font-weight:800}
+html body .att-nh{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+html body .att-nh em{font-style:normal;min-width:24px;padding:2px 9px;border-radius:99px;text-align:center;letter-spacing:0;background:color-mix(in srgb,var(--green) 13%,var(--surface));color:var(--green)}
+html body .att-note:active{transform:scale(.985)}
+html body .pv-cn{padding:10px 0;border-bottom:1px solid color-mix(in srgb,var(--border) 70%,transparent)}
+html body .pv-cn:last-child{border-bottom:0}
+html body .pv-cn i{box-shadow:0 0 0 4px color-mix(in srgb,var(--c,var(--green)) 16%,transparent)}
+html body .pv-cn em{font-style:normal;font-weight:600;color:var(--muted)}
+html body .pv-hrs3{gap:10px}
+html body .pv-k.ot{background:linear-gradient(150deg,color-mix(in srgb,var(--green) 12%,var(--surface)),var(--surface))}
 }
 </style>
 </body>
