@@ -66217,5 +66217,19 @@ html body .pv-hrs3{gap:10px}
 html body .pv-k.ot{background:linear-gradient(150deg,color-mix(in srgb,var(--green) 12%,var(--surface)),var(--surface))}
 }
 </style>
+<style id="att-premium3">
+/* Report table: the frozen Day column must be fully opaque, otherwise the scrolling columns show through it */
+@media screen{
+html body .pv .psh tr td:first-child{--mx:10%;background-color:var(--surface);background-image:linear-gradient(color-mix(in srgb,var(--c,var(--surface)) var(--mx),transparent),color-mix(in srgb,var(--c,var(--surface)) var(--mx),transparent));background-clip:padding-box;border-inline-end:1px solid var(--border);min-width:66px;overflow:hidden;text-overflow:clip}
+html body .pv .psh tr.att-st-absent td:first-child{--mx:24%}
+html body .pv .psh tr.att-st-leave td:first-child,html body .pv .psh tr.att-st-sick td:first-child,html body .pv .psh tr.att-st-holiday td:first-child,html body .pv .psh tr.att-st-off td:first-child{--mx:14%}
+html body .pv .psh tr.pv-off td:first-child{--c:var(--blue);--mx:13%;background-color:var(--surface2)}
+html body .pv .psh tr.pv-empty td:first-child{--c:var(--surface);background-color:var(--surface)}
+html body .pv .psh tr.pv-today td:first-child{--c:var(--primary,var(--blue));--mx:12%}
+html body .pv .psh tr.pv-mb td:first-child{background:var(--surface3)}
+html body .pv .psh tfoot td:first-child{background:var(--surface2)}
+html body .pv .psh th:first-child{min-width:66px}
+}
+</style>
 </body>
 </html>
