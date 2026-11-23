@@ -50986,9 +50986,68 @@ const ATT=(function(){
     { const std=Math.max(60,(payCfg().hpd||8)*60), el=Math.min(std,durMin(rec.i,nowT())), pct=Math.round(el/std*100);
       return `<div class="att-dur">${ic('clock',13)} ${L('Working now','يعمل حاليًا')}<span class="att-prog" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></span><small>${fmtDur(el)} / ${fmtDur(std)}</small></div>`; }
   }
-  function hoursHTML(mins,hdays){
-    if(!(mins>0&&hdays>0)) return '';
-    return `<div class="att-hours"><span>${L('Total hours','إجمالي الساعات')}<b>${fmtDur(mins)}</b></span><span>${L('Daily average','متوسط اليوم')}<b>${fmtDur(Math.round(mins/hdays))}</b></span></div>`;
+  function cycCfg(){
+    const c=(db&&db.cyc)||{}; const d=Math.floor(+c.days), h=+c.hours;
+    return {days:(d>=1&&d<=31)?d:26, hours:(h>0&&h<=744)?Math.round(h*100)/100:208};
+  }
+  function openCycle(){
+    load(); const c=cycCfg(), hpd=payCfg().hpd||8;
+    document.getElementById('modalContent').innerHTML=`<div class="modal-handle"></div>
+      <div class="rq-modal">
+        <div class="modal-hdr">
+          <div class="modal-hdr-icon" style="background:linear-gradient(135deg,#1565d8,#0b3f8f)">${ic('clock',22)}</div>
+          <div style="flex:1;min-width:0"><div class="modal-hdr-title">${L('Required hours','الساعات المطلوبة')}</div><div class="modal-hdr-sub">${L('The cycle starts on day 1','الدورة تبدأ من يوم 1')}</div></div>
+          <button type="button" class="sheet-close-btn sq" onclick="closeModal()" aria-label="${L('Close','إغلاق')}">${ic('close',16)}</button>
+        </div>
+        <div class="rq-sec">
+          <div class="att-pay-fields">
+            <div class="field"><label>${L('Days in the cycle','عدد أيام الدورة')}</label><input type="text" inputmode="numeric" dir="ltr" id="attCycDays" value="${c.days}" oninput="var d=parseFloat(_n2(this.value)),h=document.getElementById('attCycHrs'); if(d>0&&h) h.value=Math.round(d*${hpd}*100)/100"></div>
+            <div class="field"><label>${L('Required hours','الساعات المطلوبة')}</label><input type="text" inputmode="decimal" dir="ltr" id="attCycHrs" value="${c.hours}"></div>
+          </div>
+          <p class="atp-note">${L('Counting starts on day 1 of the month. Changing the days fills the hours as days × '+hpd+'h; you can still type any number of hours.','العدّ بيبدأ من يوم 1 في الشهر. تغيير الأيام بيحسب الساعات تلقائيًا (الأيام × '+hpd+' ساعة)، وتقدر تكتب أي عدد ساعات تاني.')}</p>
+        </div>
+        <div class="modal-btns"><button class="mbtn save" onclick="ATT.cycleSave()">${L('Save','حفظ')}</button><button class="mbtn cancel" onclick="closeModal()">${L('Cancel','إلغاء')}</button></div>
+      </div>`;
+    document.getElementById('modalOverlay').style.display='flex';
+  }
+  function cycleSave(){
+    const g=id=>{ const e=document.getElementById(id); return e?e.value:''; };
+    const d=Math.floor(parseFloat(_n2(g('attCycDays')))), h=parseFloat(_n2(g('attCycHrs')));
+    if(!(d>=1&&d<=31)||!(h>0&&h<=744)){ showToast(L('Enter days (1–31) and hours','أدخل عدد أيام (1–31) وعدد ساعات صحيح'),'error'); return; }
+    load(); db.cyc={days:d,hours:Math.round(h*100)/100};
+    if(save()){ try{ closeModal(); }catch(e){} try{ renderView(true); }catch(e){} showToast(L('Required hours saved ✓','تم حفظ الساعات المطلوبة ✓'),'success'); }
+  }
+  // Required hours per cycle: the cycle starts on day 1 and runs 26 days (26 x 8h = 208h). Days 27+ do not count toward it.
+  function monthTargetHTML(y,m){
+    const cc=cycCfg(), CYC=cc.days, H=cc.hours, T=Math.round(H*60);
+    let done=0;
+    for(let d=1;d<=CYC;d++){
+      const r=db.days[dk(y,m,d)];
+      if(r&&WORKING(r.s)&&r.i&&r.o){ let x=durMin(r.i,r.o); if(x>0&&hasPerm(r)) x=Math.max(x,Math.round((payCfg().hpd||8)*60)); if(x>0) done+=x; }
+    }
+    const tk0=tk(), ty=+tk0.slice(0,4), tm=+tk0.slice(5,7)-1, td=+tk0.slice(8,10);
+    const elapsed=(y*12+m<ty*12+tm)?CYC:(y*12+m>ty*12+tm)?0:Math.min(td,CYC), dleft=CYC-elapsed;
+    const pct=Math.min(100,Math.round(done/T*100)), left=T-done;
+    const chip=left<=0?`<em class="mt-c ok">✓ ${L('Reached','اكتملت')}${left<0?' +'+fmtDur(-left):''}</em>`:`<em class="mt-c">${fmtDur(left)} ${L('remaining','متبقي')}</em>`;
+    const sub=elapsed>=CYC?L('Cycle complete · '+CYC+' days','الدورة اكتملت · '+CYC+' يوم'):L('Day '+elapsed+' of '+CYC+' · '+dleft+' days left','اليوم '+elapsed+' من '+CYC+' · متبقي '+dleft+' يوم');
+    return `<div class="mt"><div class="mt-top"><span class="att-lbl">${L('Required hours · day 1 → '+CYC,'الساعات المطلوبة · من يوم 1 إلى '+CYC)}</span><span class="mt-act">${chip}<button type="button" class="mt-edit" onclick="ATT.openCycle()" aria-label="${L('Edit','تعديل')}">${ic('edit',14)}</button></span></div><div class="mt-v"><b>${fmtDur(done)}</b><small>/ ${H}${L('h','س')} · ${pct}%</small></div><span class="mt-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></span><div class="mt-sub">${sub}</div></div>`;
+  }
+  function hoursHTML(mins,hdays,monthly){
+    const tg=monthly?monthTargetHTML(monthly[0],monthly[1]):'';
+    if(!(mins>0&&hdays>0)) return tg;
+    return `<div class="att-hours"><span>${L('Total hours','إجمالي الساعات')}<b>${fmtDur(mins)}</b></span><span>${L('Daily average','متوسط اليوم')}<b>${fmtDur(Math.round(mins/hdays))}</b></span></div>`+tg+hoursChart();
+  }
+  // Month view: one bar per day, dashed line = daily target, blue = overtime, orange = short day
+  function hoursChart(){
+    try{
+      if(scope!=='month') return '';
+      const std=Math.max(60,(payCfg().hpd||8)*60), nd=new Date(vy,vm+1,0).getDate(), tkey=tk();
+      const bars=[]; let mx=std, any=false;
+      for(let d=1;d<=nd;d++){ const r=db.days[dk(vy,vm,d)]; const m=(r&&r.i&&r.o)?Math.max(0,durMin(r.i,r.o)):0; if(m>0) any=true; if(m>mx) mx=m; bars.push([d,m]); }
+      if(!any) return '';
+      const b=bars.map(([d,m])=>`<span class="hc-b${m>std+14?' ot':(m&&m<std-14)?' lo':''}${m?'':' z'}" title="${d} · ${m?fmtDur(m):'—'}"><i style="height:${Math.max(m?6:0,Math.round(m/mx*100))}%"></i></span>`).join('');
+      return `<div class="hc"><div class="hc-h"><span class="att-lbl">${L('Hours per day','ساعات كل يوم')}</span><span class="hc-lg"><i class="ok"></i>${L('Target','المستهدف')} ${fmtDur(std)}<i class="ot"></i>${L('Over','أكتر')}<i class="lo"></i>${L('Short','أقل')}</span></div><div class="hc-plot" dir="ltr"><span class="hc-t" style="bottom:${(std/mx*100).toFixed(1)}%"></span>${b}</div><div class="hc-ax" dir="ltr"><span>1</span><span>${Math.ceil(nd/2)}</span><span>${nd}</span></div></div>`;
+    }catch(e){ return ''; }
   }
   function monthLabel(){ return new Date(vy,vm,1).toLocaleDateString(loc(),{month:'long',year:'numeric'}); }
   function scopeLabel(){ return scope==='month'?monthLabel():(scope==='year'?String(vy):L('All time','كل الفترات')); }
@@ -51148,25 +51207,25 @@ const ATT=(function(){
     if(save()){ try{ closeModal(); }catch(e){} try{ renderView(true); }catch(e){} showToast(L('Leave balance saved ✓','تم حفظ رصيد الإجازات ✓'),'success'); }
   }
   const secH=(icn,en,ar,right,id)=>`<div class="att-sec"${id?` id="${id}"`:''}><span class="att-sec-t">${ic(icn,15)}<span>${L(en,ar)}</span></span>${right||''}</div>`;
-  function jump(id){ const e=document.getElementById(id); if(e) e.scrollIntoView({behavior:'smooth',block:'start'}); }
-  // highlights the quick-jump pill of the section currently on screen
-  let _spy=null;
-  function spy(){
+  // One section per screen: the quick-nav pills now act as tabs (Today / Summary / Calendar / Leave / Salary)
+  let _tab='att-s-today';
+  const _tabMap={'att-s-work':'att-s-leave'};
+  function applyTab(){
     try{
-      if(_spy){ _spy.disconnect(); _spy=null; }
-      const nav=document.querySelector('.att-jump'); if(!nav||!('IntersectionObserver' in window)) return;
-      const btns=[].slice.call(nav.querySelectorAll('button'));
-      const ids=btns.map(b=>{ const m=/jump\('([^']+)'/.exec(b.getAttribute('onclick')||''); return m?m[1]:''; });
-      const vis={};
-      const mark=()=>{
-        let cur=-1; ids.forEach((id,i)=>{ if(vis[id]) cur=i; });
-        btns.forEach((b,i)=>{ b.classList.toggle('on',i===cur); if(i===cur) b.setAttribute('aria-current','true'); else b.removeAttribute('aria-current'); });
-        const on=btns[cur]; if(on&&nav.scrollWidth>nav.clientWidth){ try{ nav.scrollTo({left:on.offsetLeft-nav.clientWidth/2+on.offsetWidth/2,behavior:'smooth'}); }catch(e){} }
-      };
-      _spy=new IntersectionObserver(es=>{ es.forEach(e=>{ vis[e.target.id]=e.isIntersecting; }); mark(); },{rootMargin:'-70px 0px -62% 0px'});
-      ids.forEach(id=>{ const e=id&&document.getElementById(id); if(e) _spy.observe(e); });
+      const wrap=document.querySelector('.att.atp'); const nav=wrap&&wrap.querySelector('.att-jump'); if(!nav) return;
+      const kids=[].slice.call(wrap.children), idx=kids.indexOf(nav);
+      const keyOf=[]; let key=null;
+      kids.forEach((el,i)=>{ if(i<=idx) return; if(el.id&&/^att-s-/.test(el.id)) key=_tabMap[el.id]||el.id; keyOf[i]=key; });
+      if(!kids.some((el,i)=>i>idx&&keyOf[i]===_tab)) _tab='att-s-today';
+      kids.forEach((el,i)=>{ if(i<=idx||keyOf[i]==null) return; el.style.display=(keyOf[i]===_tab)?'':'none'; });
+      [].slice.call(nav.querySelectorAll('button')).forEach(bt=>{ const m=/jump\('([^']+)'/.exec(bt.getAttribute('onclick')||''); const on=!!m&&m[1]===_tab; bt.classList.toggle('on',on); if(on) bt.setAttribute('aria-current','true'); else bt.removeAttribute('aria-current'); });
     }catch(e){}
   }
+  function jump(id){
+    _tab=id; applyTab();
+    try{ const n=document.querySelector('.att.atp .att-jump'); if(n) n.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){}
+  }
+  function spy(){ applyTab(); }
   function togglePayDays(){ payDays=!payDays; try{ renderView(true); }catch(e){} }
   function payHTML(){
     const cfg=payCfg(true), pr=calcPay();
@@ -51319,9 +51378,13 @@ const ATT=(function(){
     const pre=vy+'-'+pad(vm+1), prePrev=(vm===0?(vy-1)+'-12':vy+'-'+pad(vm));
     const noteMon=new Date(vm===0?vy-1:vy,vm===0?11:vm-1,1).toLocaleDateString(loc(),{month:'short'});
     const noteIn=k=>{ const d=parseInt(k.slice(8),10); return (k.indexOf(pre)===0&&d<=NOTE_CUT)||(k.indexOf(prePrev)===0&&d>NOTE_CUT); };
-    const notes=Object.keys(db.days).filter(k=>noteIn(k)&&db.days[k]&&db.days[k].n).sort().map(k=>{
+    let _lastWk=''; const notes=Object.keys(db.days).filter(k=>noteIn(k)&&db.days[k]&&db.days[k].n).sort().map(k=>{
       const r=db.days[k], x=BY[r.s], carried=k.indexOf(pre)!==0;
-      return `<button type="button" class="att-note att-st-${r.s}" onclick="ATT.openDay('${k}')"><span class="att-note-d">${parseInt(k.slice(8),10)}</span><span class="att-note-b"><b>${x?esc(stLbl(x)):''}${carried?'<i class="att-note-m">'+esc(noteMon)+'</i>':''}</b><span dir="auto">${esc(r.n)}</span></span></button>`;
+      // week divider (weeks start on Saturday, like the calendar)
+      const _kd=new Date(+k.slice(0,4),+k.slice(5,7)-1,+k.slice(8,10)); _kd.setDate(_kd.getDate()-((_kd.getDay()+1)%7));
+      const _wk=_kd.getFullYear()+'-'+_kd.getMonth()+'-'+_kd.getDate();
+      let _wh=''; if(_wk!==_lastWk){ _lastWk=_wk; _wh='<div class="att-wk"><span>'+L('Week of','أسبوع')+' '+esc(_kd.toLocaleDateString(loc(),{day:'numeric',month:'short'}))+'</span></div>'; }
+      return _wh+`<button type="button" class="att-note att-st-${r.s}" onclick="ATT.openDay('${k}')"><span class="att-note-d">${parseInt(k.slice(8),10)}</span><span class="att-note-b"><b>${x?esc(stLbl(x)):''}${carried?'<i class="att-note-m">'+esc(noteMon)+'</i>':''}</b><span dir="auto">${esc(r.n)}</span></span></button>`;
     }).join('');
     const sc=(k,en,ar)=>`<button type="button" class="att-seg${scope===k?' on':''}" aria-pressed="${scope===k}" onclick="ATT.setScope('${k}')">${L(en,ar)}</button>`;
     const isOpen = coOpen===null ? !db.company : coOpen;
@@ -51329,7 +51392,7 @@ const ATT=(function(){
     const _caMon=[dk(vy,vm,1),dk(vy,vm,days)];
     const _caRng=scope==='month'?_caMon:scope==='year'?[vy+'-01-01',vy+'-12-31']:(()=>{ const ks=Object.keys(db.days).sort(); return ks.length?[ks[0],ks[ks.length-1]]:['','']; })();
     const tiles = stats + `<div class="att-stat att-st-rec"><span class="att-stat-ic">${ic('calendar',14)}</span><span class="att-stat-n">${total}</span><span class="att-stat-l">${L('Recorded','المسجّل')}</span></div>`;
-    setTimeout(spy,150);
+    setTimeout(spy,0);setTimeout(spy,150);
     return `<div class="screen-wrap cx-wrap att atp">
       ${_pgHdr('Site','الموقع','My Job','وظيفتي','Receipts log and custody money','سجل الاستلامات وفلوس العهدة')}
       ${typeof _prjBarHTML==='function'?_prjBarHTML():''}
@@ -51355,7 +51418,7 @@ const ATT=(function(){
           <div class="att-ring-tx"><b>${L('Attendance rate','معدل الحضور')}</b><span>${esc(scopeLabel())}</span>${_due?`<em>${_worked}/${_due} ${L('working days','يوم عمل')}</em>`:`<em>${L('No records yet','لا توجد سجلات بعد')}</em>`}</div>
         </div>
         <div class="atp-rows">${distRows}</div>
-        ${hoursHTML(mins,hdays)}
+        ${hoursHTML(mins,hdays,scope==='month'&&[vy,vm])}
         <p class="atp-note">${L('Present + late out of working days. Holidays and days off are excluded.','الحضور + التأخير من أيام العمل. الرسمي والراحة غير محسوبين.')}</p>
       </div>
 
@@ -51888,7 +51951,7 @@ const ATT=(function(){
       ${durHTML(work?trec:null,true)}
       ${cta}
       <div class="att-dash-mini">${mini}</div>
-      ${hoursHTML(mins,hdays)}
+      ${hoursHTML(mins,hdays,/^\d{4}-\d{2}$/.test(String(pre))&&[+String(pre).slice(0,4),+String(pre).slice(5,7)-1])}
     </div>`;
   }
   // \u2500\u2500 Dashboard quick strip: ONE big button that is always the next thing you need today
@@ -52031,7 +52094,7 @@ const ATT=(function(){
     });
   }
   function reset(){ db=null; sel=''; coOpen=null; multi=false; rangeMode=false; rangeStart=''; msel=new Set(); payOpen=null; }
-  return {reset,render,dashCard,dashSummary,quickStrip,checkIn,checkOut,stamp,tUpd,clearT,noteChip,openPage,openDay,pick,saveDay,clearDay,quick,nav,goToday,setScope,setField,pickLogo,removeLogo,clearMonth,toggleCo,openPay,openLeave,leaveSave,jump,togglePayDays,payDraftSet,payTimeChange,paySave,toggleMulti,setRangeMode,clearSel,tapDay,openMulti,saveMulti,clearMulti,previewOpen,previewChip,previewSet,previewToggle,previewFilter,previewPrint,previewTol,previewView,previewExport,previewShare};
+  return {reset,render,dashCard,dashSummary,quickStrip,checkIn,checkOut,stamp,tUpd,clearT,noteChip,openPage,openDay,pick,saveDay,clearDay,quick,nav,goToday,setScope,setField,pickLogo,removeLogo,clearMonth,toggleCo,openPay,openLeave,leaveSave,jump,openCycle,cycleSave,togglePayDays,payDraftSet,payTimeChange,paySave,toggleMulti,setRangeMode,clearSel,tapDay,openMulti,saveMulti,clearMulti,previewOpen,previewChip,previewSet,previewToggle,previewFilter,previewPrint,previewTol,previewView,previewExport,previewShare};
 })();
 // My Locations photos live in IndexedDB; carry them through the app's existing backup/restore
 // (which only knows localStorage) without ever writing them into localStorage.
@@ -66229,6 +66292,57 @@ html body .pv .psh tr.pv-today td:first-child{--c:var(--primary,var(--blue));--m
 html body .pv .psh tr.pv-mb td:first-child{background:var(--surface3)}
 html body .pv .psh tfoot td:first-child{background:var(--surface2)}
 html body .pv .psh th:first-child{min-width:66px}
+}
+</style>
+<style id="calm-ui">
+@media screen{
+body #mainContent .screen-wrap:not(.atp) .bnk-hero-glass-sheen{display:none}
+body #mainContent .screen-wrap:not(.atp) .sc-card{box-shadow:0 1px 2px rgba(16,24,40,.05),0 10px 24px -20px rgba(16,24,40,.25)}
+body #mainContent .screen-wrap:not(.atp) .sc-card+.sc-card{margin-top:12px}
+}
+</style>
+<style id="hc-chart">
+@media screen{
+.hc{margin-top:14px;padding:14px 14px 10px;border-radius:20px;background:var(--surface2)}
+.hc-h{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.hc-lg{display:flex;align-items:center;gap:5px;font-size:calc(10.5px*var(--app-text-scale,1));font-weight:700;color:var(--muted)}
+.hc-lg i{width:8px;height:8px;border-radius:3px;margin-inline-start:6px;background:var(--green)}
+.hc-lg i:first-child{margin-inline-start:0}
+.hc-lg i.ot{background:var(--blue)}.hc-lg i.lo{background:var(--orange)}
+.hc-plot{position:relative;display:flex;align-items:flex-end;gap:2px;height:84px}
+.hc-b{flex:1;height:100%;display:flex;align-items:flex-end;min-width:0}
+.hc-b i{display:block;width:100%;border-radius:4px 4px 2px 2px;background:var(--green);min-height:0;transition:height .5s cubic-bezier(.2,.8,.2,1)}
+.hc-b.ot i{background:var(--blue)}.hc-b.lo i{background:var(--orange)}.hc-b.z i{background:transparent}
+.hc-t{position:absolute;inset-inline:0;border-top:1.5px dashed color-mix(in srgb,var(--text) 35%,transparent);pointer-events:none}
+.hc-ax{display:flex;justify-content:space-between;margin-top:6px;font-size:calc(10.5px*var(--app-text-scale,1));font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+}
+</style>
+<style id="att-wk-css">
+@media screen{
+.att-wk{display:flex;align-items:center;gap:10px;margin:8px 2px 0;font-size:calc(10.5px*var(--app-text-scale,1));font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.att-wk:first-child{margin-top:0}
+.att-wk::after{content:"";flex:1;height:1px;background:var(--border)}
+}
+</style>
+<style id="mt-css">
+@media screen{
+.mt{margin-top:12px;padding:14px 16px;border-radius:20px;background:linear-gradient(150deg,color-mix(in srgb,var(--green) 11%,var(--surface)),var(--surface));border:1px solid color-mix(in srgb,var(--green) 16%,var(--border))}
+.mt-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.mt-c{font-style:normal;padding:3px 10px;border-radius:99px;font-size:calc(11px*var(--app-text-scale,1));font-weight:800;background:color-mix(in srgb,var(--orange) 15%,var(--surface));color:var(--orange);white-space:nowrap}
+.mt-c.ok{background:color-mix(in srgb,var(--green) 15%,var(--surface));color:var(--green)}
+.mt-v{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+.mt-v b{font-size:calc(26px*var(--app-text-scale,1));font-weight:800;letter-spacing:-.03em;color:var(--text);font-variant-numeric:tabular-nums}
+.mt-v small{font-size:calc(12px*var(--app-text-scale,1));font-weight:700;color:var(--muted)}
+.mt-bar{display:block;height:9px;border-radius:99px;overflow:hidden;background:color-mix(in srgb,var(--green) 14%,var(--surface2))}
+.mt-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--green-dark,var(--green)),var(--green-light,var(--green)));transition:width .6s cubic-bezier(.2,.8,.2,1)}
+}
+</style>
+<style id="mt-sub">@media screen{.mt-sub{margin-top:8px;font-size:calc(11.5px*var(--app-text-scale,1));font-weight:700;color:var(--muted)}}</style>
+<style id="mt-edit-css">
+@media screen{
+.mt-act{display:flex;align-items:center;gap:6px}
+.mt-edit{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--muted);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.mt-edit:active{transform:scale(.94)}
 }
 </style>
 </body>
