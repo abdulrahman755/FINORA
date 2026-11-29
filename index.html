@@ -11224,6 +11224,7 @@ function persistMonths(){
   }
 }
 function persistData(){
+  try{ if(typeof _rngPersistGuard==='function' && _rngPersistGuard()) return Promise.resolve(); }catch(e){}
   try{ _enforceDateMonthIntegrity(); }catch(e){ try{ _logErr('dateMonthIntegrity',e); }catch(_){} }
   // Use encrypted storage when crypto is initialized, fallback to plain
   let p;
@@ -11257,6 +11258,7 @@ function persistData(){
 // both (a) wires call sites into it and (b) introduces a way to set CLOSED.
 // ══════════════════════════════════════════════════════════════════════════════
 function canMutateMonth(monthKey){
+  if(monthKey==='__range') return false; // read-only virtual date-range month
   const m = DATA[monthKey];
   return !(m && m.status === 'CLOSED');
 }
@@ -13189,9 +13191,114 @@ function openRangeReport(){
     +'<div class="rng-chips">'+chips+'</div>'
     +'<div class="ds-grid-2-tight"><div class="field"><label>'+esc(L('From','من'))+'</label><input id="rngFrom" type="date" value="'+_rng.from+'" onchange="_rng.all=false;_rngUpdate()"></div>'
     +'<div class="field"><label>'+esc(L('To','إلى'))+'</label><input id="rngTo" type="date" value="'+_rng.to+'" onchange="_rng.all=false;_rngUpdate()"></div></div>'
-    +'<div id="rngOut"></div>';
+    +'<div id="rngOut"></div>'
+    +'<div class="modal-btns"><button class="mbtn save" onclick="rngApply()">'+ic('check',15)+' '+esc(L('Apply to all pages','تطبيق على كل الصفحات'))+'</button>'
+    +(RNG.on&&activeMonth===RNG_KEY?'<button class="mbtn cancel" onclick="rngExit()">'+esc(L('Back to month view','الرجوع لعرض الشهر'))+'</button>':'<button class="mbtn cancel" onclick="closeModal()">'+esc(L('Cancel','إلغاء'))+'</button>')+'</div>';
   document.getElementById('modalOverlay').style.display='flex';
   _rngUpdate();
+}
+// ── Date range applied to every page: read-only virtual month ──────────────────
+// A synthetic month ('__range') is built from real records whose date is inside
+// [from,to]. It is NON-enumerable on DATA/MONTH_NAMES, so it is never saved, never
+// listed and never counted by any month loop. Records are deep-cloned, so nothing
+// shown in range mode can modify the real data.
+const RNG_KEY='__range';
+let RNG={on:false,from:'',to:'',sig:''};
+function _rngShort(d){
+  const p=d.split('-'), mi=parseInt(p[1],10)-1;
+  const mn=(lang==='ar'&&typeof MONTH_AR_NAMES!=='undefined'&&MONTH_AR_NAMES[mi])?MONTH_AR_NAMES[mi]:MON_NAMES_IDX[mi];
+  return parseInt(p[2],10)+' '+mn;
+}
+// Very short label for the (narrow) header chip: "1–30 NOV", "20 OCT–5 NOV", "OCT 25–JAN 26"
+function _rngChip(){
+  try{
+    const f=RNG.from, t=RNG.to; if(!f||!t) return '…';
+    const pf=f.split('-'), pt=t.split('-'), mn=i=>(lang==='ar'&&typeof MONTH_AR_NAMES!=='undefined'&&MONTH_AR_NAMES[i])?MONTH_AR_NAMES[i]:MON_NAMES_IDX[i];
+    const mf=parseInt(pf[1],10)-1, mt=parseInt(pt[1],10)-1, df=parseInt(pf[2],10), dt=parseInt(pt[2],10);
+    if(pf[0]!==pt[0]) return mn(mf)+' '+pf[0].slice(2)+'–'+mn(mt)+' '+pt[0].slice(2);
+    if(mf===mt) return df===dt ? df+' '+mn(mt) : '\u2066'+df+'–'+dt+'\u2069 '+mn(mt); // LRI..PDI keeps the numeric range in order inside RTL text
+    return df+' '+mn(mf)+'–'+dt+' '+mn(mt);
+  }catch(e){ return '…'; }
+}
+function _rngLabel(f,t){
+  const yf=f.slice(0,4), yt=t.slice(0,4);
+  return _rngShort(f)+(yf!==yt?' '+yf:'')+' → '+_rngShort(t)+' '+yt;
+}
+function _rngBuild(f,t){
+  const clone=o=>JSON.parse(JSON.stringify(o)), inR=d=>!!d&&d>=f&&d<=t;
+  const keys=MONTHS_ORDER.filter(k=>DATA[k]), banks=getAllBanks();
+  const m={transactions:[],site_expenses:[],bank_movements:[],custody_deposits:[],income_outcome:[],summary:{old_budget:0,new_budget:0,actual:0},name:_rngLabel(f,t),key:RNG_KEY,initial_balances:{},daily_targets:{}};
+  let first=null, fo=Infinity;
+  keys.forEach(k=>{ const o=_monthKeyToOrdinal(k); if(o!=null&&o<fo){ fo=o; first=k; } });
+  // The first month's initial balances exist from that month's first day: a range that ends before
+  // that day has no known opening balance (0), otherwise they are part of the starting point.
+  let _fs=null; if(first&&fo!==Infinity){ _fs=Math.floor(fo/12)+'-'+String(fo%12+1).padStart(2,'0')+'-01'; }
+  const ib={}; banks.forEach(b=>{ ib[b.key]=(first&&_fs&&_fs<=t)?(((DATA[first].initial_balances)||{})[b.key]||0):0; });
+  keys.forEach(k=>{
+    const s=DATA[k], o=_monthKeyToOrdinal(k);
+    (s.bank_movements||[]).forEach(x=>{
+      if(inR(x.date)) m.bank_movements.push(clone(x));
+      else if(x.date&&x.date<f&&ib[x.bank]!==undefined) ib[x.bank]+= x.type==='dep'?(+x.amount||0):(x.type==='with'?-(+x.amount||0):0);
+    });
+    (s.transactions||[]).forEach(x=>{
+      if(inR(x.date)) m.transactions.push(clone(x));
+      else if(x.date&&x.date<f) banks.forEach(b=>{ ib[b.key]+=(+x[b.key+'Dep']||0)-(+x[b.key+'With']||0); });
+    });
+    (s.site_expenses||[]).forEach(x=>{ if(inR(x.date)) m.site_expenses.push(clone(x)); });
+    (s.custody_deposits||[]).forEach(x=>{ if(inR(x.date)) m.custody_deposits.push(clone(x)); });
+    if(o!=null){
+      const y=Math.floor(o/12), mo=o%12, st=y+'-'+String(mo+1).padStart(2,'0')+'-01';
+      const en=y+'-'+String(mo+1).padStart(2,'0')+'-'+String(new Date(y,mo+1,0).getDate()).padStart(2,'0');
+      if(st<=t&&en>=f){ m.summary.old_budget+=+(s.summary&&s.summary.old_budget)||0; m.summary.new_budget+=+(s.summary&&s.summary.new_budget)||0; }
+      // income/outcome rows have no date: counted only for months fully inside the range
+      if(st>=f&&en<=t) (s.income_outcome||[]).forEach(x=>m.income_outcome.push(clone(x)));
+    }
+  });
+  const byDate=(a,b)=>a.date<b.date?-1:a.date>b.date?1:0;
+  ['bank_movements','transactions','site_expenses','custody_deposits'].forEach(k=>m[k].sort(byDate));
+  m.initial_balances=ib;
+  return m;
+}
+function _rngInstall(f,t){
+  const m=_rngBuild(f,t), def=(o,k,v)=>Object.defineProperty(o,k,{value:v,enumerable:false,configurable:true,writable:true});
+  def(DATA,RNG_KEY,m); try{ def(MONTH_NAMES,RNG_KEY,m.name); }catch(e){}
+  RNG.on=true; RNG.from=f; RNG.to=t;
+  try{ RNG.sig=JSON.stringify(m); }catch(e){ RNG.sig=''; }
+}
+function _rngClear(){
+  RNG.on=false; RNG.sig='';
+  try{ delete DATA[RNG_KEY]; }catch(e){}
+  try{ delete MONTH_NAMES[RNG_KEY]; }catch(e){}
+}
+// persistData() hook: if something tried to edit the read-only range view, discard the edit.
+function _rngPersistGuard(){
+  if(!RNG.on||activeMonth!==RNG_KEY||!DATA[RNG_KEY]) return false;
+  let sig=''; try{ sig=JSON.stringify(DATA[RNG_KEY]); }catch(e){ return false; }
+  if(!RNG.sig||sig===RNG.sig) return false;
+  try{ _rngInstall(RNG.from,RNG.to); }catch(e){}
+  showToast(L('📅 Range view is read-only — pick a month to add or edit','📅 عرض الفترة للقراءة فقط — اختر شهرًا للإضافة أو التعديل'),'warn');
+  setTimeout(function(){ try{ renderView(); }catch(e){} },0);
+  return true;
+}
+function rngApply(){
+  const f=(document.getElementById('rngFrom')||{}).value||'', t=(document.getElementById('rngTo')||{}).value||'';
+  if(!f||!t){ showToast(L('⚠️ Pick both dates','⚠️ اختر التاريخين'),'warn'); return; }
+  if(f>t){ showToast(L('⚠️ "From" must be before "To"','⚠️ تاريخ البداية لازم يكون قبل النهاية'),'warn'); return; }
+  try{
+    _rngInstall(f,t); activeMonth=RNG_KEY; searchQ=''; txShowAll=false;
+    closeModal(); renderMonthTabs(); renderView();
+    showToast(L('📅 Range applied to all pages (view only)','📅 تم تطبيق الفترة على كل الصفحات (عرض فقط)'),'success');
+  }catch(e){
+    try{ _logErr('rngApply',e); }catch(_){}
+    _rngClear(); try{ pickDefaultActiveMonth(); renderMonthTabs(); renderView(); }catch(_){}
+    showToast(L('⚠️ Could not apply the range','⚠️ تعذّر تطبيق الفترة'),'warn');
+  }
+}
+function rngExit(){
+  const to=RNG.to||''; _rngClear(); closeModal();
+  let k=null; if(to){ const mi=parseInt(to.slice(5,7),10)-1; k=MON_NAMES_IDX[mi]+'-'+to.slice(0,4); }
+  if(!k||!DATA[k]){ try{ pickDefaultActiveMonth(); }catch(e){} k=activeMonth; if(k===RNG_KEY||!DATA[k]) k=MONTHS_ORDER[MONTHS_ORDER.length-1]; }
+  selectMonth(k);
 }
 function toggleMonthYear(e,y){
   if(e){ e.stopPropagation(); e.preventDefault(); }
@@ -13205,8 +13312,8 @@ function toggleMonthYear(e,y){
 function renderMonthTabs(){
   document.getElementById('monthTabs').innerHTML=`
     <div class="month-selector-wrap">
-      <button class="month-active-btn" id="monthActiveBtn" aria-haspopup="listbox" aria-label="${L('Change month','تغيير الشهر')}" onclick="toggleMonthDropdown(event)">
-        <span class="chevron">▾</span><span>${_monthDisplayLabel(activeMonth)}</span>
+      <button class="month-active-btn${activeMonth==='__range'?' rng-on':''}" id="monthActiveBtn" aria-haspopup="listbox" aria-label="${L('Change month','تغيير الشهر')}" onclick="toggleMonthDropdown(event)">
+        <span class="chevron">▾</span><span>${activeMonth==='__range'?_rngChip():_monthDisplayLabel(activeMonth)}</span>
       </button>
       <div class="month-dropdown" id="monthDropdown" style="display:none">
         ${_monthDDInner()}
@@ -13240,7 +13347,7 @@ document.addEventListener('click',function(e){
     if(btn) btn.classList.remove('open');
   }
 });
-function selectMonth(k){activeMonth=k;if(_mddOpenYears)_mddOpenYears.add(_mddYear(k));searchQ='';txShowAll=false;renderMonthTabs();renderView();}
+function selectMonth(k){if(typeof RNG!=='undefined'&&RNG.on) _rngClear();activeMonth=k;if(_mddOpenYears)_mddOpenYears.add(_mddYear(k));searchQ='';txShowAll=false;renderMonthTabs();renderView();}
 // PERF (Sprint P1): setView() used to loop over every nav id (19) plus every
 // group id (5) on every single navigation, doing a getElementById lookup for
 // each just to toggle one class on/off. We now remember which element was
@@ -13770,10 +13877,16 @@ function _fdFinanceStatsCompute(monthKey){
   const parts  = monthKey.split('-');
   const moIdx  = MON_NAMES_IDX.indexOf(parts[0]);
   const yr     = parseInt(parts[1]);
-  const daysInMonth = (moIdx>=0 && !isNaN(yr)) ? new Date(yr, moIdx+1, 0).getDate() : 30;
+  let daysInMonth = (moIdx>=0 && !isNaN(yr)) ? new Date(yr, moIdx+1, 0).getDate() : 30;
   const nowD = new Date();
   const isCurrentMonth = monthKey === MON_NAMES_IDX[nowD.getMonth()]+'-'+nowD.getFullYear();
-  const daysPassed = Math.max(1, isCurrentMonth ? nowD.getDate() : daysInMonth);
+  let daysPassed = Math.max(1, isCurrentMonth ? nowD.getDate() : daysInMonth);
+  if(monthKey==='__range' && typeof RNG!=='undefined' && RNG.from && RNG.to){
+    // date-range view: burn rate / runway are measured over the range's own length
+    const _d0=new Date(RNG.from+'T00:00:00'), _d1=new Date(RNG.to+'T00:00:00'), _dn=new Date(t+'T00:00:00');
+    daysInMonth = Math.max(1, Math.round((_d1-_d0)/864e5)+1);
+    daysPassed  = Math.max(1, Math.min(daysInMonth, Math.round((_dn-_d0)/864e5)+1));
+  }
   const burnRate = totalExpMonth / daysPassed;
   const budgetRemaining = Math.max(0, budget.oldBudget - budget.totalSpend);
   const runwayDays = burnRate>0 ? Math.floor(budgetRemaining / burnRate) : null;
@@ -21436,8 +21549,8 @@ function renderSavings(){
     const isOverdue = x.dueDate && x.dueDate < todayStr;
     const _di=_debtDueInfo(x);
     const dueBadge = _di ? `<span class="ctr-badge pending ${_di.cls}">${_di.txt}</span>` : '';
-    const metaBits = [`<span class="sdb-dirtag ${isToMe?'in':'out'}">${isToMe?L('Owed to me','لي'):L('Owed by me','عليّا')}</span>`,`<span>${esc(x.date||'—')}</span>`];
-    if(x.note) metaBits.push(`<span class="sdb-note"><bdi>${esc(x.note)}</bdi></span>`);
+    const metaBits = [`<span class="sdb-dirtag ${isToMe?'in':'out'}">${isToMe?L('Owed to me','لي'):L('Owed by me','عليّا')}</span>`,`<span class="sdb-date">${esc(x.date||'—')}</span>`];
+    const noteHtml = x.note ? `<div class="sdb-note"><bdi>${esc(x.note)}</bdi></div>` : '';
     return `<div class="sav-row sdb-card ${isToMe?'sdb-in':'sdb-out'}${isOverdue?' sdb-late':''}" id="savrow-debt-${idx}" data-savtype="debt" data-savidx="${idx}">
       <div class="sav-row-main" onclick="savDebtDetails(${idx})">
         <div class="sav-row-icon" style="position:relative;background:${_debtDisplay.color}1a;color:${_debtDisplay.color}">
@@ -21446,7 +21559,8 @@ function renderSavings(){
         </div>
         <div class="sav-row-text">
           <div class="sav-row-title"><bdi>${esc(x.person||L('Debt','مديونية'))}</bdi></div>
-          <div class="sav-row-meta sav-debt-meta">${metaBits.join('<span class="sav-debt-dot">·</span>')}${dueBadge}</div>
+          <div class="sav-row-meta sav-debt-meta">${metaBits.join('')}${dueBadge}</div>
+          ${noteHtml}
           ${_debtExtraHTML(x,idx,isToMe)}
         </div>
         <div class="sav-row-amount" style="color:${accent}"><small class="sdb-amt-lbl">${L('Remaining','المتبقي')}</small><span class="sdb-amt-v">${fmt(_debtRemaining(x))}<span class="sav-cur">${curLabel()}</span></span></div>
@@ -22086,7 +22200,7 @@ function _debtExtraHTML(x,idx,isToMe){
       +'<span class="sdb-prog-tx" dir="auto">'+esc(_sdbVerb(isToMe,true))+' '+fmt(paid)+' '+esc(L('of','من'))+' '+fmt(total)+'</span><span class="sdb-prog-pct">'+pct+'%</span></div>';
   }
   h+='<div class="sdb-btns"><button type="button" class="sdb-settle" onclick="savSettleDebt('+idx+',\'part\');event.stopPropagation()">'
-    +'<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>'+esc(isToMe?L('Add payment received','إضافة دفعة مُستلمة'):L('Add payment','إضافة دفعة'))+'</button>'
+    +'<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>'+esc(isToMe?L('Payment received','دفعة مُستلمة'):L('Add payment','إضافة دفعة'))+'</button>'
     +'<button type="button" class="sdb-settle sdb-full" aria-label="'+esc(L('Mark as fully settled','تمت التسوية بالكامل'))+'" onclick="savQuickSettle('+idx+');event.stopPropagation()">'
     +'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>'+esc(L('Settled','تمت التسوية'))+'</button></div>';
   return '<div class="sdb-cta">'+h+'</div>';
@@ -22136,9 +22250,10 @@ function _debtDueInfo(x){
   const a=new Date(String(x.dueDate)+'T00:00:00'), b=new Date(today()+'T00:00:00');
   const d=Math.round((a-b)/864e5); if(isNaN(d)) return null;
   const dt=esc(x.dueDate);
-  if(d<0){ const n=-d; return {cls:'overdue',txt:L('Overdue '+n+'d','متأخر '+n+(n===1?' يوم':' أيام'))+' · '+dt}; }
+  const ar=n=>n===1?'يوم':n===2?'يومين':n<=10?n+' أيام':n+' يومًا';
+  if(d<0){ const n=-d; return {cls:'overdue',txt:L('Overdue '+n+'d','متأخر '+ar(n))+' · '+dt}; }
   if(d===0) return {cls:'soon',txt:L('Due today','يستحق اليوم')};
-  if(d<=3) return {cls:'soon',txt:L('Due in '+d+'d','يستحق بعد '+d+(d===1?' يوم':' أيام'))+' · '+dt};
+  if(d<=3) return {cls:'soon',txt:L('Due in '+d+'d','يستحق بعد '+ar(d))+' · '+dt};
   return {cls:'',txt:L('Expected ','المتوقع ')+dt};
 }
 function savSetDebtFilter(f){ _sdbFilter=(_sdbFilter===f||f==='all')?'all':f; renderView(); }
@@ -32647,7 +32762,7 @@ function computeSmartAI(activeMonthKey){
 
   // ── Learn from last 3 months (weighted) ──────────────────────────────────
   const activeIdx  = MONTHS_ORDER.indexOf(activeMonthKey);
-  const prevKeys   = MONTHS_ORDER.slice(0, activeIdx).slice(-3);
+  const prevKeys   = (activeIdx<0 ? MONTHS_ORDER.slice() : MONTHS_ORDER.slice(0, activeIdx)).slice(-3);
   const learnedAvg = prevKeys.length ? _aiWeightedAvg(prevKeys) : avgDaily;
 
   // ── Current month projections ─────────────────────────────────────────────
@@ -54580,7 +54695,7 @@ function _yrDestroyCharts(){ Object.values(_yrCharts).forEach(c=>{try{if(c&&c.de
 // ═══════════════════════════════════════════════════════════════════════════
 
 function loadSnapshots(){
-  try{ const raw=localStorage.getItem(SNAPSHOT_KEY); return raw?JSON.parse(raw):{}; }
+  try{ const raw=localStorage.getItem(SNAPSHOT_KEY); const o=raw?JSON.parse(raw):{}; if(o&&o['__range']) delete o['__range']; return o; }
   catch(e){ return {}; }
 }
 function persistSnapshots(snaps){
@@ -54663,6 +54778,7 @@ function buildSnapshot(mKey){
 // are never touched — each month's key is independent and permanent.
 function snapshotMonth(mKey){
   if(!mKey || !DATA[mKey]) return null;
+  if(mKey==='__range') return null; // virtual date-range view is never a real month
   const snaps = loadSnapshots();
   const snap  = buildSnapshot(mKey);
   snaps[mKey] = snap;              // only this month's key is written
@@ -63690,8 +63806,8 @@ body #mainContent .fin-page .sdb-card .sdb-note{flex-basis:100%;color:var(--sub,
 .sdb-dirtag.out{color:var(--fin-outcome);background:color-mix(in srgb,var(--fin-outcome) 12%,transparent)}
 body #mainContent .fin-page .sav-debt-meta .ctr-badge{white-space:nowrap}
 body #mainContent .fin-page .sav-debt-meta .ctr-badge.soon{color:#9a6a12;background:color-mix(in srgb,#d4a017 16%,transparent)}
-body #mainContent .fin-page .sdb-btns .sdb-settle{width:auto;flex:1 1 auto;min-width:0}
-body #mainContent .fin-page .sdb-btns .sdb-settle.sdb-full{flex:0 0 auto;padding:0 16px;color:#fff;background:var(--fin-income);border-color:var(--fin-income)}
+body #mainContent .fin-page .sdb-btns .sdb-settle{width:auto;flex:2 1 150px;min-width:0}
+body #mainContent .fin-page .sdb-btns .sdb-settle.sdb-full{flex:1 1 104px;padding:0 14px;color:#fff;background:var(--fin-income);border-color:var(--fin-income)}
 body #mainContent .fin-page .sdb-btns .sdb-settle.sdb-full:active{background:color-mix(in srgb,var(--fin-income) 82%,#000)}
 button.sdb-strip-c{all:unset;box-sizing:border-box;display:flex;flex-direction:column;cursor:pointer;min-width:0;-webkit-tap-highlight-color:transparent;transition:background .15s}
 button.sdb-strip-c+button.sdb-strip-c{border-inline-start:1px solid var(--border)}
@@ -63705,7 +63821,7 @@ button.sdb-strip-c:focus-visible{outline:2px solid var(--green);outline-offset:-
 .rng-chips::-webkit-scrollbar{display:none}
 .rng-chip{all:unset;box-sizing:border-box;flex:none;cursor:pointer;padding:7px 13px;border-radius:999px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:calc(12px*var(--app-text-scale,1));font-weight:700}
 .rng-chip:active{transform:scale(.96)}
-#rngOut{margin-top:4px;max-height:46vh;overflow-y:auto}
+#rngOut{margin-top:4px;max-height:30vh;overflow-y:auto}
 .rng-days{font-size:calc(12px*var(--app-text-scale,1));font-weight:600;color:var(--muted);margin:2px 0 8px}
 .rng-kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .rng-k{display:flex;flex-direction:column;gap:3px;padding:11px 13px;border-radius:14px;border:1px solid var(--border);background:var(--surface2);min-width:0}
@@ -63742,6 +63858,24 @@ button.sdb-strip-c:focus-visible{outline:2px solid var(--green);outline-offset:-
 .bl-rail .bl-tile:not(.bl-add) .bl-host{grid-area:host;align-self:start;font-size:calc(11px*var(--app-text-scale,1));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bl-rail .bl-tile:not(.bl-add) .bl-go{top:50%;transform:translateY(-50%)}
 .bl-rail .bl-tile.bl-add{width:76px;min-height:0;align-items:center;justify-content:center}
+/* ── Debt cards v3: real cards, plain note line, tighter rhythm ── */
+html body #mainContent .fin-page .tx-rows > .sav-row.sdb-card{margin:0 6px 12px!important;padding:14px 10px 14px 16px!important;border:1px solid color-mix(in srgb,var(--border) 80%,transparent)!important;border-radius:20px!important;background:var(--surface)!important;box-shadow:0 1px 2px rgba(15,23,42,.05),0 8px 20px -14px rgba(15,23,42,.22)!important;overflow:hidden!important}
+:root[dir="rtl"] body #mainContent .fin-page .tx-rows > .sav-row.sdb-card{padding:14px 16px 14px 10px!important}
+html body #mainContent .fin-page .tx-rows > .sav-row.sdb-card.sdb-late{background:color-mix(in srgb,var(--fin-outcome) 4%,var(--surface))!important;border-color:color-mix(in srgb,var(--fin-outcome) 34%,transparent)!important}
+html body #mainContent .fin-page .sdb-card::before{width:5px!important}
+html body #mainContent .fin-page .sdb-card .sav-row-main{grid-template-areas:"icon title amount" "icon meta amount" "icon note note" "cta cta cta"!important;row-gap:4px!important}
+html body #mainContent .fin-page .sdb-card .sav-debt-dot{display:none!important}
+html body #mainContent .fin-page .sdb-card .sav-debt-meta{gap:6px 8px!important;align-items:center!important}
+html body #mainContent .fin-page .sdb-card .sdb-date{color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums;background:none!important;border:0!important;padding:0!important}
+html body #mainContent .fin-page .sdb-card .sdb-note{grid-area:note;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:2px 0 0;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;font-size:calc(12.5px*var(--app-text-scale,1));line-height:1.55;font-weight:500;color:var(--sub,var(--muted));text-align:start}
+html body #mainContent .fin-page .sdb-card .sdb-note::before{display:none!important}
+html body #mainContent .fin-page .sdb-card .sdb-cta{margin-top:12px!important}
+html body #mainContent .fin-page .sdb-card .sdb-prog{margin-bottom:-2px}
+html body #mainContent .fin-page .sdb-card .sdb-amt-v{font-size:calc(20px*var(--app-text-scale,1))!important}
+:root body .app-header .header-month-slot .month-active-btn.rng-on{background:color-mix(in srgb,#1565d8 12%,var(--surface))!important;border-color:color-mix(in srgb,#1565d8 55%,transparent)!important;color:#1565d8!important}
+:root body .app-header .header-month-slot .month-active-btn.rng-on .chevron{background:#1565d8}
+.month-active-btn.rng-on{background:color-mix(in srgb,#1565d8 12%,var(--surface))!important;border-color:color-mix(in srgb,#1565d8 55%,transparent)!important;color:#1565d8!important}
+.month-active-btn.rng-on span:not(.chevron){font-size:calc(13px*var(--app-text-scale,1));letter-spacing:0;white-space:nowrap}
 .sdb-clearf{all:unset;cursor:pointer;display:block;margin:8px auto 0;padding:6px 14px;border-radius:999px;border:1px solid var(--border);color:var(--text);font-weight:700}
 @media (max-width:360px){
 body #mainContent .fin-page .sav-row[data-savtype="debt"]{padding:12px 6px 12px 12px}
