@@ -66712,6 +66712,10 @@ body #mainContent .screen-wrap:not(.atp) .sc-card+.sc-card{margin-top:12px}
 .qn-table td.qn-calc-slot:not([data-op]){background:transparent;border-style:dashed}
 #qnTblBar{position:fixed;left:50%;transform:translateX(-50%);top:0;width:calc(100vw - 16px);max-width:440px;z-index:70;background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-lg);padding:6px;display:flex;flex-direction:column;gap:6px}
 #qnTblBar[hidden],#qnTblBar [hidden]{display:none!important}
+#qnTblBar.min{left:auto;transform:none;width:auto;padding:0;background:transparent;border:0;box-shadow:none}
+#qnTblBar.min .qtb-calc,#qnTblBar.min .qtb-main{display:none!important}
+#qnTblBar:not(.min) .qtb-h{display:none}
+#qnTblBar .qtb-h{background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-lg);opacity:.9;padding:6px 12px;font-size:12px}
 #qnTblBar .qtb-main{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
 #qnTblBar .qtb-main::-webkit-scrollbar{display:none}
 #qnTblBar button{flex:0 0 auto;border:0;background:var(--surface2);color:var(--text);font:inherit;font-size:13px;font-weight:700;padding:8px 11px;border-radius:10px;cursor:pointer;-webkit-tap-highlight-color:transparent;white-space:nowrap}
@@ -66725,11 +66729,11 @@ body #mainContent .screen-wrap:not(.atp) .sc-card+.sc-card{margin-top:12px}
 <script id="qn-tbl-js">
 (function(){
 if(window.__qnTbl) return; window.__qnTbl=true;
-var T=function(en,ar){try{return L(en,ar)}catch(e){return ar}};
+var T=function(en,ar){return ar};
 var ZW='\u200B';
 var OPS=[['sum','Sum','جمع'],['prod','Multiply','ضرب'],['avg','Average','متوسط'],['max','Max','أكبر'],['min','Min','أصغر'],['count','Count','عدد']];
 function opLabel(o){var x=OPS.filter(function(a){return a[0]===o})[0];return x?T(x[1],x[2]):''}
-var active=null,scope='col',bar=null,calcOpen=false,raf=0;
+var active=null,scope='col',bar=null,calcOpen=false,expanded=false,raf=0;
 function body(){return document.getElementById('qnBody')}
 function toast(m){try{showToast(m,'warn')}catch(e){}}
 function save(){try{window._notesAutosave()}catch(e){}}
@@ -66853,10 +66857,10 @@ function delTable(){
 function ensureBar(){
   if(bar&&bar.isConnected) return;
   bar=document.createElement('div'); bar.id='qnTblBar'; bar.hidden=true;
-  bar.innerHTML='<div class="qtb-calc" hidden><div class="qtb-seg"><button type="button" data-scope="col">'+T('Column ↓','العمود ↓')+'</button><button type="button" data-scope="row">'+T('Row ←','الصف ←')+'</button></div><div class="qtb-ops">'+
+  bar.innerHTML='<button type="button" class="qtb-h" data-a="open">⋯ جدول</button><div class="qtb-calc" hidden><div class="qtb-seg"><button type="button" data-scope="col">'+T('Column ↓','العمود ↓')+'</button><button type="button" data-scope="row">'+T('Row ←','الصف ←')+'</button></div><div class="qtb-ops">'+
     OPS.map(function(o){return '<button type="button" data-op="'+o[0]+'">'+T(o[1],o[2])+'</button>'}).join('')+
     '<button type="button" class="qtb-rm" data-rm="1">'+T('Remove','إزالة')+'</button></div><div class="qtb-hint">'+T('Updates automatically when numbers change','بيتحدث لوحده لما الأرقام تتغير')+'</div></div>'+
-    '<div class="qtb-main"><button type="button" data-a="addRow">'+T('+ Row','+ صف')+'</button><button type="button" data-a="addCol">'+T('+ Column','+ عمود')+'</button><button type="button" data-a="delRow">'+T('− Row','− صف')+'</button><button type="button" data-a="delCol">'+T('− Column','− عمود')+'</button><button type="button" class="qtb-sig" data-a="calc">Σ '+T('Calculate','حساب')+'</button><button type="button" class="qtb-del" data-a="delTable">'+T('Delete table','حذف الجدول')+'</button></div>';
+    '<div class="qtb-main"><button type="button" data-a="close">إغلاق ×</button><button type="button" data-a="addRow">'+T('+ Row','+ صف')+'</button><button type="button" data-a="addCol">'+T('+ Column','+ عمود')+'</button><button type="button" data-a="delRow">'+T('− Row','− صف')+'</button><button type="button" data-a="delCol">'+T('− Column','− عمود')+'</button><button type="button" class="qtb-sig" data-a="calc">Σ '+T('Calculate','حساب')+'</button><button type="button" class="qtb-del" data-a="delTable">'+T('Delete table','حذف الجدول')+'</button></div>';
   (document.getElementById('notesPageOverlay')||document.body).appendChild(bar);
   bar.addEventListener('mousedown',function(e){e.preventDefault()});
   bar.addEventListener('click',function(e){
@@ -66864,6 +66868,8 @@ function ensureBar(){
     if(d.scope){scope=d.scope;syncPanel();return}
     if(d.op){applyOp(d.op);return}
     if(d.rm){removeOp();return}
+    if(d.a==='open'){expanded=true;syncPanel();place();return}
+    if(d.a==='close'){expanded=false;calcOpen=false;syncPanel();place();return}
     if(d.a==='calc'){calcOpen=!calcOpen;syncPanel();place();return}
     ({addRow:addRow,addCol:addCol,delRow:delRow,delCol:delCol,delTable:delTable})[d.a]&&({addRow:addRow,addCol:addCol,delRow:delRow,delCol:delCol,delTable:delTable})[d.a]();
   });
@@ -66871,6 +66877,7 @@ function ensureBar(){
 function syncPanel(){
   if(!bar||!active) return;
   var slot=active.classList.contains('qn-calc-slot');
+  bar.classList.toggle('min',!expanded);
   bar.querySelector('.qtb-calc').hidden=!calcOpen;
   bar.querySelector('.qtb-seg').hidden=slot;
   bar.querySelector('.qtb-rm').hidden=!(slot&&active.dataset.op);
@@ -66879,10 +66886,10 @@ function syncPanel(){
 }
 function setActive(c){
   if(!c) return hide(); ensureBar(); active=c;
-  if(c.classList.contains('qn-calc-slot')) calcOpen=true;
+  if(c.classList.contains('qn-calc-slot')){calcOpen=true;expanded=true}
   bar.hidden=false; syncPanel(); place();
 }
-function hide(){if(bar) bar.hidden=true;active=null;calcOpen=false}
+function hide(){if(bar) bar.hidden=true;active=null;calcOpen=false;expanded=false}
 function place(){
   if(raf) return;
   raf=requestAnimationFrame(function(){
@@ -66890,8 +66897,13 @@ function place(){
     if(!active.isConnected){hide();return}
     var t=active.closest('table'); if(!t){hide();return}
     var r=t.getBoundingClientRect(),vv=window.visualViewport,vt=vv?vv.offsetTop:0,vh=vv?vv.height:innerHeight,h=bar.offsetHeight;
-    var min=vt+64,max=vt+vh-h-10,top=r.top-h-8;
-    if(top<min) top=r.bottom+8;
+    var min=vt+64,max=vt+vh-h-10;
+    if(!expanded){
+      bar.style.left='auto';bar.style.transform='none';bar.style.right=Math.max(8,innerWidth-r.right)+'px';
+      bar.style.top=Math.max(min,Math.min(max,r.top-h-6))+'px';return;
+    }
+    bar.style.left='50%';bar.style.right='auto';bar.style.transform='translateX(-50%)';
+    var top=r.top-h-8; if(top<min) top=r.bottom+8;
     bar.style.top=Math.max(min,Math.min(max,top))+'px';
   });
 }
