@@ -14601,7 +14601,7 @@ function renderFinanceSummaryHeroV3(m){
       <div class="dfp-kpi3-icon dv3-kpi3-icon${neutralDark?' kpi-neutral-dark':''}" style="background:color-mix(in srgb,${k.color} 10%,transparent);color:${k.color}">${ic(k.icon, 20, 'aria-hidden="true"')}</div>
       <div class="dv3-kpi-text">
         <div class="dfp-kpi3-lbl">${k.lbl}</div>
-        <div class="dfp-kpi3-val${neutralDark?' kpi-neutral-dark':''}" style="color:${k.color}">${k.val<0?'-':''}${fmt(Math.abs(k.val))}<span class="dfp-kpi3-cur">${curLabel()}</span></div>
+        <div class="dfp-kpi3-val${neutralDark?' kpi-neutral-dark':''}" style="color:${k.color}"><span class="kpi-amt">${k.val<0?'-':''}${String(fmt(Math.abs(k.val))).replace(/(\.\d+)$/,'<span class="kpi-dec">$1</span>')}</span><span class="dfp-kpi3-cur">${curLabel()}</span></div>
       </div>
     </div>`;
   const kpiRowGroup = [
@@ -66703,6 +66703,40 @@ body #mainContent .screen-wrap:not(.atp) .sc-card+.sc-card{margin-top:12px}
 .mt-edit:active{transform:scale(.94)}
 }
 </style>
+<style id="fin-dash-polish">
+/* Dashboard polish: cleaner numbers, no overlaps/truncation, consistent currency + decimals */
+html body #mainContent > .wdash-wrap.dv3-dark-v2 #fpHeroCard .dash-hero-main-val{font-size:clamp(32px,9.2vw,38px)!important;font-weight:700!important;letter-spacing:-.025em!important;line-height:1.05!important;gap:0 4px!important;align-items:baseline!important}
+html body #mainContent > .wdash-wrap.dv3-dark-v2 #fpHeroCard .hnum-sign{font-size:.55em!important;margin-inline-end:3px}
+html body #mainContent > .wdash-wrap.dv3-dark-v2 #fpHeroCard .sig-amt .sig-dec{font-size:.55em!important;font-weight:600!important;color:var(--muted)!important;margin-inline-start:1px}
+html body #mainContent > .wdash-wrap.dv3-dark-v2 #fpHeroCard .hnum-cur{font-size:12px!important;font-weight:700!important;letter-spacing:.08em!important;opacity:.75;margin-inline-start:6px}
+html body #mainContent > .wdash-wrap.dv3-dark-v2 #fpHeroCard .dv3h-stat-row{grid-template-columns:minmax(0,.95fr) minmax(0,1.2fr) minmax(0,1fr)!important;column-gap:0!important;margin-top:18px!important;padding-top:14px!important}
+html body #mainContent > .wdash-wrap.dv3-dark-v2 #fpHeroCard .dv3h-stat{padding-inline:12px 0!important;min-width:0}
+html body #mainContent > .wdash-wrap.dv3-dark-v2 #fpHeroCard .dv3h-stat:first-child{padding-inline-start:0!important}
+html body #mainContent > .wdash-wrap.dv3-dark-v2 #fpHeroCard .dv3h-stat-lbl{font-size:11px!important;font-weight:600;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;margin-bottom:5px!important}
+html body #mainContent > .wdash-wrap.dv3-dark-v2 #fpHeroCard .dv3h-stat-val{display:block!important;font-size:clamp(12px,3.4vw,14px)!important;font-weight:700!important;letter-spacing:-.01em;white-space:nowrap!important;overflow-wrap:normal!important}
+html body #mainContent > .wdash-wrap.dv3-dark-v2 #fpHeroCard .dv3h-stat-val svg{display:none!important}
+html body #mainContent > .wdash-wrap.dv3-dark-v2 .dv3-kpi-row .dfp-kpi3-card{flex-direction:column!important;align-items:flex-start!important;justify-content:flex-start!important;gap:12px!important;padding:14px 14px 13px!important;min-height:0!important}
+html body #mainContent > .wdash-wrap.dv3-dark-v2 .dv3-kpi-row .dfp-kpi3-icon{width:34px!important;height:34px!important;border-radius:10px!important;flex:none!important}
+html body #mainContent > .wdash-wrap.dv3-dark-v2 .dv3-kpi-row .dv3-kpi-text{width:100%!important;flex:none!important;gap:3px!important}
+html body #mainContent > .wdash-wrap.dv3-dark-v2 .dv3-kpi-row .dfp-kpi3-lbl{display:block!important;min-height:0!important;font-size:12px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body #mainContent > .wdash-wrap.dv3-dark-v2 .dv3-kpi-row .dfp-kpi3-val{display:flex!important;flex-wrap:wrap;align-items:baseline!important;column-gap:5px;white-space:normal!important;min-height:0!important;width:100%;font-size:clamp(16px,4.9vw,19px)!important;font-weight:800!important;letter-spacing:-.02em!important}
+html body #mainContent > .wdash-wrap.dv3-dark-v2 .dv3-kpi-row .dfp-kpi3-cur{font-size:10.5px;font-weight:700;letter-spacing:.06em;opacity:.65}
+.dfp-kpi3-val .kpi-amt{white-space:nowrap}
+html body #mainContent > .wdash-wrap.dv3-dark-v2 #fpHeroCard .sig-sep{font-style:normal!important;margin:0 -.015em!important;opacity:.85}
+.dfp-kpi3-val .kpi-dec{font-size:.72em;font-weight:700;opacity:.65}
+
+/* Hide mode: mask only the amount, keep the currency label visible and aligned */
+html body #mainContent > .wdash-wrap.dv3-dark-v2.dash-privacy .dash-hero-main-val,html body #mainContent > .wdash-wrap.dv3-dark-v2.dash-privacy .dfp-kpi3-card:not([onclick*="'expenses'"]) .dfp-kpi3-val{min-width:0!important}
+html body #mainContent > .wdash-wrap.dv3-dark-v2.dash-privacy #fpHeroCard .dash-hero-main-val::before,html body #mainContent > .wdash-wrap.dv3-dark-v2.dash-privacy .dfp-kpi3-card:not([onclick*="'expenses'"]) .dfp-kpi3-val::before{content:none!important}
+html body #mainContent > .wdash-wrap.dv3-dark-v2.dash-privacy #fpHeroCard .hnum-sign{display:none!important}
+html body #mainContent > .wdash-wrap.dv3-dark-v2.dash-privacy #fpHeroCard .sig-amt{font-size:0!important}
+html body #mainContent > .wdash-wrap.dv3-dark-v2.dash-privacy #fpHeroCard .sig-amt::before{content:"∗∗∗∗∗∗∗";font-size:clamp(24px,7vw,28px);letter-spacing:.16em;font-weight:800;line-height:1.1;-webkit-text-fill-color:currentColor!important;opacity:.7}
+html body #mainContent > .wdash-wrap.dv3-dark-v2.dash-privacy #fpHeroCard .hnum-cur,html body #mainContent > .wdash-wrap.dv3-dark-v2.dash-privacy .dfp-kpi3-card:not([onclick*="'expenses'"]) .dfp-kpi3-cur{-webkit-text-fill-color:currentColor!important;color:var(--muted)!important}
+html body #mainContent > .wdash-wrap.dv3-dark-v2.dash-privacy .dfp-kpi3-card:not([onclick*="'expenses'"]) .dfp-kpi3-val .kpi-amt{font-size:0!important;line-height:0}
+html body #mainContent > .wdash-wrap.dv3-dark-v2.dash-privacy .dfp-kpi3-card:not([onclick*="'expenses'"]) .dfp-kpi3-val .kpi-amt::before{content:"∗∗∗∗∗∗";font-size:clamp(16px,4.9vw,19px);letter-spacing:.14em;font-weight:800;line-height:1.1;-webkit-text-fill-color:currentColor!important;opacity:.7}
+html body #mainContent > .wdash-wrap.dv3-dark-v2.dash-privacy #fpHeroCard .dv3h-stat-val::before{letter-spacing:.12em!important;font-size:.95em}
+</style>
+
 <style id="qn-tbl-css">
 .qn-table td,.qn-table th{padding:8px 10px;min-width:72px;vertical-align:top}
 #qnBody .qn-table td,#qnBody .qn-table th{white-space:normal;position:static}
