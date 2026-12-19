@@ -51190,7 +51190,7 @@ const ATT=(function(){
   const BY={}; ST.forEach(x=>{ BY[x.k]=x; });
   let db=null;
   const nowD=new Date();
-  let vy=nowD.getFullYear(), vm=nowD.getMonth(), scope='month', sel='', coOpen=null, multi=false, rangeMode=false, rangeStart='', msel=new Set(), payOpen=null;
+  let vy=nowD.getFullYear(), vm=nowD.getMonth(), scope='month', sel='', coOpen=null, multi=false, rangeMode=false, rangeStart='', msel=new Set(), payOpen=null, nf='all';
   const pad=n=>(n<10?'0':'')+n;
   const dk=(y,m,d)=>y+'-'+pad(m+1)+'-'+pad(d);
   const tk=()=>{ const t=new Date(); return dk(t.getFullYear(),t.getMonth(),t.getDate()); };
@@ -51648,13 +51648,18 @@ const ATT=(function(){
     const pre=vy+'-'+pad(vm+1), prePrev=(vm===0?(vy-1)+'-12':vy+'-'+pad(vm));
     const noteMon=new Date(vm===0?vy-1:vy,vm===0?11:vm-1,1).toLocaleDateString(loc(),{month:'short'});
     const noteIn=k=>{ const d=parseInt(k.slice(8),10); return (k.indexOf(pre)===0&&d<=NOTE_CUT)||(k.indexOf(prePrev)===0&&d>NOTE_CUT); };
-    let _lastWk=''; const notes=Object.keys(db.days).filter(k=>noteIn(k)&&db.days[k]&&db.days[k].n).sort().map(k=>{
+    const _allNK=Object.keys(db.days).filter(k=>noteIn(k)&&db.days[k]&&db.days[k].n).sort();
+    const _nTot=_allNK.length, _nDone=_allNK.filter(k=>db.days[k].sub).length, _nTodo=_nTot-_nDone;
+    const _subFmt=v=>{ try{ return new Date(+v.slice(0,4),+v.slice(5,7)-1,+v.slice(8,10)).toLocaleDateString(loc(),{day:'numeric',month:'short'}); }catch(e){ return v; } };
+    let _lastWk=''; const notes=_allNK.filter(k=>nf==='all'||(nf==='done'?!!db.days[k].sub:!db.days[k].sub)).map(k=>{
       const r=db.days[k], x=BY[r.s], carried=k.indexOf(pre)!==0;
       // week divider (weeks start on Saturday, like the calendar)
       const _kd=new Date(+k.slice(0,4),+k.slice(5,7)-1,+k.slice(8,10)); _kd.setDate(_kd.getDate()-((_kd.getDay()+1)%7));
       const _wk=_kd.getFullYear()+'-'+_kd.getMonth()+'-'+_kd.getDate();
       let _wh=''; if(_wk!==_lastWk){ _lastWk=_wk; _wh='<div class="att-wk"><span>'+L('Week of','أسبوع')+' '+esc(_kd.toLocaleDateString(loc(),{day:'numeric',month:'short'}))+'</span></div>'; }
-      return _wh+`<button type="button" class="att-note att-st-${r.s}" onclick="ATT.openDay('${k}')"><span class="att-note-d">${parseInt(k.slice(8),10)}</span><span class="att-note-b"><b>${x?esc(stLbl(x)):''}${carried?'<i class="att-note-m">'+esc(noteMon)+'</i>':''}</b><span dir="auto">${esc(r.n)}</span></span></button>`;
+      const _wd=_kd0=>{ try{ return new Date(+k.slice(0,4),+k.slice(5,7)-1,+k.slice(8,10)).toLocaleDateString(loc(),{weekday:'short'}); }catch(e){ return ''; } };
+      const _sb=r.sub?`<button type="button" class="att-ck on" aria-pressed="true" onclick="event.stopPropagation();ATT.toggleSub('${k}')"><i></i><span>${L('Memo submitted to company','تم تقديم المذكرة للشركة')}</span><em>${esc(_subFmt(r.sub))}</em></button>`:`<button type="button" class="att-ck" aria-pressed="false" onclick="event.stopPropagation();ATT.toggleSub('${k}')"><i></i><span>${L('Mark memo as submitted to company','تأكيد تقديم المذكرة للشركة')}</span></button>`;
+      return _wh+`<div class="att-note att-st-${r.s}${r.sub?' sub':''}" role="button" tabindex="0" onclick="ATT.openDay('${k}')" onkeydown="if(event.key==='Enter')ATT.openDay('${k}')"><div class="att-note-row"><span class="att-note-d">${parseInt(k.slice(8),10)}<small>${esc(_wd())}</small></span><span class="att-note-b"><b>${x?esc(stLbl(x)):''}${carried?'<i class="att-note-m">'+esc(noteMon)+'</i>':''}</b><span dir="auto">${esc(r.n)}</span></span></div>${_sb}</div>`;
     }).join('');
     const sc=(k,en,ar)=>`<button type="button" class="att-seg${scope===k?' on':''}" aria-pressed="${scope===k}" onclick="ATT.setScope('${k}')">${L(en,ar)}</button>`;
     const isOpen = coOpen===null ? !db.company : coOpen;
@@ -51709,7 +51714,10 @@ const ATT=(function(){
         <div class="att-legend" aria-label="${L('Legend','دليل الألوان')}">${legend}</div>
       </div>
 
-      ${notes?`<div class="sc-card att-notes"><div class="att-lbl att-nh"><span>${L('Notes this month','ملاحظات الشهر')}</span><em>${(notes.match(/class="att-note /g)||[]).length}</em></div>${notes}</div>`:''}
+      ${_nTot?`<div class="sc-card att-notes"><div class="att-lbl att-nh"><span>${L('Notes this month','ملاحظات الشهر')}</span><em>${_nTot}</em></div>
+        <div class="att-np"><div class="att-np-t"><span>${L('Memos submitted to company','المذكرات المقدّمة للشركة')}</span><b>${_nDone}/${_nTot}</b></div><div class="att-np-bar"><i style="width:${Math.round(_nDone/_nTot*100)}%"></i></div></div>
+        <div class="att-nf" role="group">${[['all',L('All','الكل'),_nTot],['todo',L('Not submitted','لم تُقدَّم'),_nTodo],['done',L('Submitted','تم التقديم'),_nDone]].map(f=>`<button type="button" class="${nf===f[0]?'on':''}" aria-pressed="${nf===f[0]}" onclick="ATT.setNoteFilter('${f[0]}')">${f[1]} <b>${f[2]}</b></button>`).join('')}</div>
+        ${notes||`<div class="att-hint">${L('Nothing here','لا يوجد شيء هنا')}</div>`}</div>`:''}
 
       ${leaveHTML()}
 
@@ -52133,6 +52141,7 @@ const ATT=(function(){
       delete db.days[key];
     } else {
       const rec={s:sel,n:note};
+      { const _pv=db.days[key]; if(_pv&&_pv.sub&&note) rec.sub=_pv.sub; }
       if(WORKING(sel)){
         const vi=validT(document.getElementById('attIn')?.value), vo=validT(document.getElementById('attOut')?.value);
         if(vi) rec.i=vi; if(vo) rec.o=vo;
@@ -52151,6 +52160,7 @@ const ATT=(function(){
     load();
     const key=tk(), prev=db.days[key];
     const rec={s:k,n:prev&&prev.n?prev.n:''};
+    if(prev&&prev.sub) rec.sub=prev.sub;
     if(WORKING(k)&&prev&&WORKING(prev.s)){ if(prev.i) rec.i=prev.i; if(prev.o) rec.o=prev.o; }
     db.days[key]=rec;
     if(!save()) return;
@@ -52162,6 +52172,7 @@ const ATT=(function(){
     load();
     const key=tk(), prev=db.days[key]||{}, keep=WORKING(prev.s);
     const rec={s:keep?prev.s:'present',n:prev.n||'',i:nowT()};
+    if(prev.sub) rec.sub=prev.sub;
     if(keep&&prev.o) rec.o=prev.o;
     db.days[key]=rec;
     if(!save()) return;
@@ -52172,12 +52183,22 @@ const ATT=(function(){
     load();
     const key=tk(), prev=db.days[key]||{}, keep=WORKING(prev.s);
     const rec={s:keep?prev.s:'present',n:prev.n||'',o:nowT()};
+    if(prev.sub) rec.sub=prev.sub;
     if(keep&&prev.i) rec.i=prev.i;
     db.days[key]=rec;
     if(!save()) return;
     try{ renderView(true); }catch(e){}
     showToast(L('Checked out at ','تم تسجيل الانصراف ')+fmtT(rec.o),'success');
   }
+  // checkpoint: the memo of this day was handed in to the company (stores the date it was submitted)
+  function toggleSub(key){
+    load(); const r=db.days[key]; if(!r||!r.n) return;
+    if(r.sub) delete r.sub; else r.sub=tk();
+    if(!save()) return;
+    try{ renderView(true); }catch(e){}
+    showToast(r.sub?L('Memo marked as submitted','تم تسجيل تقديم المذكرة للشركة'):L('Submission removed','تم إلغاء تسجيل التقديم'),'success');
+  }
+  function setNoteFilter(f){ nf=(f==='todo'||f==='done')?f:'all'; try{ renderView(true); }catch(e){} }
   function openPage(){ try{ wdashSheetClose(); }catch(e){} try{ navCloseAll(); }catch(e){} setView('attendance'); }
   // one-line summary for the dashboard tile: this month's rate · today's status
   function dashSummary(){
@@ -52317,6 +52338,7 @@ const ATT=(function(){
     const n=msel.size;
     msel.forEach(k=>{
       const prev=db.days[k]||{}, rec={s:sel,n:note||prev.n||''};
+      if(prev.sub&&rec.n) rec.sub=prev.sub;
       if(WORKING(sel)&&WORKING(prev.s)){ if(prev.i) rec.i=prev.i; if(prev.o) rec.o=prev.o; }
       db.days[k]=rec;
     });
@@ -52364,7 +52386,7 @@ const ATT=(function(){
     });
   }
   function reset(){ db=null; sel=''; coOpen=null; multi=false; rangeMode=false; rangeStart=''; msel=new Set(); payOpen=null; }
-  return {reset,render,dashCard,dashSummary,quickStrip,checkIn,checkOut,stamp,tUpd,clearT,noteChip,openPage,openDay,pick,saveDay,clearDay,quick,nav,goToday,setScope,setField,pickLogo,removeLogo,clearMonth,toggleCo,openPay,openLeave,leaveSave,jump,openCycle,cycleSave,togglePayDays,payDraftSet,payTimeChange,paySave,toggleMulti,setRangeMode,clearSel,tapDay,openMulti,saveMulti,clearMulti,previewOpen,previewChip,previewSet,previewToggle,previewFilter,previewPrint,previewTol,previewView,previewExport,previewShare};
+  return {toggleSub,setNoteFilter,reset,render,dashCard,dashSummary,quickStrip,checkIn,checkOut,stamp,tUpd,clearT,noteChip,openPage,openDay,pick,saveDay,clearDay,quick,nav,goToday,setScope,setField,pickLogo,removeLogo,clearMonth,toggleCo,openPay,openLeave,leaveSave,jump,openCycle,cycleSave,togglePayDays,payDraftSet,payTimeChange,paySave,toggleMulti,setRangeMode,clearSel,tapDay,openMulti,saveMulti,clearMulti,previewOpen,previewChip,previewSet,previewToggle,previewFilter,previewPrint,previewTol,previewView,previewExport,previewShare};
 })();
 // My Locations photos live in IndexedDB; carry them through the app's existing backup/restore
 // (which only knows localStorage) without ever writing them into localStorage.
@@ -66737,6 +66759,30 @@ html body #mainContent > .wdash-wrap.dv3-dark-v2.dash-privacy .dfp-kpi3-card:not
 html body #mainContent > .wdash-wrap.dv3-dark-v2.dash-privacy #fpHeroCard .dv3h-stat-val::before{letter-spacing:.12em!important;font-size:.95em}
 </style>
 
+<style id="att-notes-v2">
+html body .att,html body .att-notes{--ok:var(--success,#1a9d5c)}
+html body .att-note{flex-direction:column;align-items:stretch;gap:11px;padding:14px 14px 12px}
+html body .att-note-row{display:flex;align-items:center;gap:14px;min-width:0}
+html body .att-note-row .att-note-b{flex:1;min-width:0}
+html body .att-note-d{flex-direction:column;gap:2px;line-height:1;font-size:calc(17px*var(--app-text-scale,1))}
+html body .att-note-d small{font-size:9.5px;font-weight:700;letter-spacing:.03em;opacity:.7}
+html body .att-ck{display:flex;align-items:center;gap:9px;width:100%;padding:9px 12px;border:1.5px dashed color-mix(in srgb,var(--muted) 45%,transparent);border-radius:12px;background:transparent;color:var(--muted);font:inherit;font-size:calc(12.5px*var(--app-text-scale,1));font-weight:700;cursor:pointer;text-align:start;-webkit-tap-highlight-color:transparent}
+html body .att-ck i{width:20px;height:20px;flex:none;border-radius:7px;border:2px solid currentColor;display:inline-flex;align-items:center;justify-content:center}
+html body .att-ck em{margin-inline-start:auto;font-style:normal;font-weight:600;font-size:.92em;opacity:.85}
+html body .att-ck.on{border-style:solid;border-color:color-mix(in srgb,var(--ok) 42%,transparent);background:color-mix(in srgb,var(--ok) 11%,var(--surface));color:var(--ok)}
+html body .att-ck.on i{background:var(--ok);border-color:var(--ok)}
+html body .att-ck.on i::after{content:"";width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
+html body .att-ck:active{transform:scale(.98)}
+html body .att-np{margin:2px 2px 12px}
+html body .att-np-t{display:flex;justify-content:space-between;align-items:baseline;font-size:calc(12px*var(--app-text-scale,1));font-weight:700;color:var(--muted)}
+html body .att-np-t b{color:var(--ok);font-size:1.1em;letter-spacing:0}
+html body .att-np-bar{height:6px;border-radius:99px;margin-top:7px;background:color-mix(in srgb,var(--ok) 14%,var(--surface));overflow:hidden}
+html body .att-np-bar i{display:block;height:100%;border-radius:99px;background:var(--ok);transition:width .3s}
+html body .att-nf{display:flex;gap:6px;margin:0 0 12px}
+html body .att-nf button{flex:1;padding:9px 6px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--muted);font:inherit;font-size:calc(12px*var(--app-text-scale,1));font-weight:700;white-space:nowrap}
+html body .att-nf button b{margin-inline-start:3px;font-weight:800}
+html body .att-nf button.on{background:color-mix(in srgb,var(--green) 13%,var(--surface));border-color:color-mix(in srgb,var(--green) 40%,transparent);color:var(--green)}
+</style>
 <style id="qn-tbl-css">
 .qn-table td,.qn-table th{padding:8px 10px;min-width:72px;vertical-align:top}
 #qnBody .qn-table td,#qnBody .qn-table th{white-space:normal;position:static}
