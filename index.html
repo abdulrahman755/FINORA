@@ -46786,6 +46786,7 @@ function _renderNoteEditorUnlocked(n){
           <button type="button" class="qn-fab-row" role="menuitem" data-act="italic" data-fmt="1" onclick="_notesFabRun('italic')"><span class="qn-fab-row-ic"><i style="font-family:Georgia,serif">I</i></span><span class="qn-fab-row-tx">${L('Italic','مائل')}</span></button>
           <button type="button" class="qn-fab-row" role="menuitem" data-act="underline" data-fmt="1" onclick="_notesFabRun('underline')"><span class="qn-fab-row-ic"><u>U</u></span><span class="qn-fab-row-tx">${L('Underline','تسطير')}</span></button>
           <button type="button" class="qn-fab-row" role="menuitem" data-act="strikeThrough" data-fmt="1" onclick="_notesFabRun('strikeThrough')"><span class="qn-fab-row-ic"><s>S</s></span><span class="qn-fab-row-tx">${L('Strikethrough','شطب')}</span></button>
+          <button type="button" class="qn-fab-row" role="menuitem" data-act="align" onclick="_notesFabRun('align')"><span class="qn-fab-row-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M10 12h10M7 18h13"/></svg></span><span class="qn-fab-row-tx">${L('Align & direction','المحاذاة والاتجاه')}</span></button>
           <div class="qn-fab-sep"></div>
           <button type="button" class="qn-fab-row" role="menuitem" data-act="checklist" onclick="_notesFabRun('checklist')"><span class="qn-fab-row-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="6" height="6" rx="1"/><path d="M4.5 8l1 1 2-2"/><rect x="3" y="14" width="6" height="6" rx="1"/><path d="M12 8h9M12 17h9"/></svg></span><span class="qn-fab-row-tx">${L('Checklist','قائمة تأشير')}</span></button>
           <button type="button" class="qn-fab-row" role="menuitem" data-act="table" onclick="_notesFabRun('table')"><span class="qn-fab-row-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 16h18M9 4v16M15 4v16"/></svg></span><span class="qn-fab-row-tx">${L('Table','جدول')}</span></button>
@@ -46847,6 +46848,7 @@ function _notesFabRun(act){
   if(!keep) _notesCloseFabMenu();
   switch(act){
     case 'style': _notesOpenStyleMenu(); break;
+    case 'align': _notesOpenAlignMenu(); break;
     case 'bold': case 'italic': case 'underline': case 'strikeThrough': _notesFormat(act); _notesFabSync(); break;
     case 'checklist': _notesInsertChecklist(); break;
     case 'table': _notesInsertTable(); break;
@@ -66793,6 +66795,64 @@ html body .att-ck-btn{flex:none;border:0;border-radius:99px;padding:7px 14px;fon
 html body .att-ck-btn.undo{background:transparent;color:var(--muted);padding:7px 6px;font-weight:700}
 html body .att-ck-btn:active{transform:scale(.96)}
 </style>
+<style id="qn-align-css">
+.qal-sec{margin:0 0 16px}
+.qal-lbl{font-size:12px;font-weight:800;color:var(--muted);margin:0 2px 8px}
+.qal-grp{display:flex;gap:8px}
+.qal-grp button{flex:1;display:flex;flex-direction:column;align-items:center;gap:7px;padding:13px 6px 11px;border:1.5px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);font:inherit;font-size:13px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.qal-grp button:active{transform:scale(.97)}
+.qal-grp button.on{border-color:var(--green);background:color-mix(in srgb,var(--green) 10%,var(--surface));color:var(--green)}
+.qal-hint{font-size:12px;color:var(--muted);text-align:center;line-height:1.6;margin:2px 4px 4px}
+</style>
+<script id="qn-align-js">
+(function(){
+if(window.__qnAlign) return; window.__qnAlign=true;
+var SEL='div,p,li,h1,h2,h3,h4,h5,h6,td,th,blockquote';
+function ico(k){var p={right:'M4 6h16M10 12h10M7 18h13',left:'M4 6h16M4 12h10M4 18h13',center:'M4 6h16M7 12h10M5 18h14'}[k];return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="'+p+'"/></svg>'}
+function blocks(){
+  var b=document.getElementById('qnBody'),s=getSelection(); if(!b||!s||!s.rangeCount) return [];
+  function collect(){
+    var r=s.getRangeAt(0); if(!b.contains(r.commonAncestorContainer)) return [];
+    var c=Array.prototype.slice.call(b.querySelectorAll(SEL)).filter(function(e){try{return r.intersectsNode(e)}catch(x){return false}});
+    return c.filter(function(e){return !c.some(function(o){return o!==e&&e.contains(o)})});
+  }
+  var c=collect();
+  if(!c.length){ try{document.execCommand('formatBlock',false,'div')}catch(e){} c=collect(); }
+  return c;
+}
+function curState(){
+  var el=blocks()[0]; if(!el) return {};
+  var d=el.getAttribute('dir'), a=(el.style&&el.style.textAlign)||'';
+  return {dir:d||'',al:a};
+}
+function apply(kind,val){
+  try{_qnRestoreSel()}catch(e){}
+  var bl=blocks();
+  bl.forEach(function(el){
+    if(kind==='dir'){ el.setAttribute('dir',val); el.style.textAlign=''; if(!el.getAttribute('style')) el.removeAttribute('style'); }
+    else el.style.textAlign=val;
+  });
+  try{closeModal()}catch(e){}
+  try{_notesAutosave()}catch(e){}
+}
+window._qnAlignApply=apply;
+window._notesOpenAlignMenu=function(){
+  var st=curState(), on=function(k,v){return st[k]===v?' on':''};
+  document.getElementById('modalContent').innerHTML=
+   '<div class="modal-handle"></div><div class="modal-hdr"><div class="modal-hdr-icon" style="background:linear-gradient(135deg,var(--green),var(--green-dark))">'+ico('right')+'</div><div class="modal-hdr-title">المحاذاة والاتجاه</div></div>'+
+   '<div class="qal-sec"><div class="qal-lbl">تبدأ الجملة من</div><div class="qal-grp">'+
+     '<button type="button" class="'+on('dir','rtl').trim()+'" onclick="_qnAlignApply(\'dir\',\'rtl\')">'+ico('right')+'<span>اليمين</span></button>'+
+     '<button type="button" class="'+on('dir','ltr').trim()+'" onclick="_qnAlignApply(\'dir\',\'ltr\')">'+ico('left')+'<span>الشمال</span></button>'+
+     '<button type="button" class="'+on('dir','auto').trim()+'" onclick="_qnAlignApply(\'dir\',\'auto\')">'+ico('center')+'<span>تلقائي</span></button></div></div>'+
+   '<div class="qal-sec"><div class="qal-lbl">المحاذاة</div><div class="qal-grp">'+
+     '<button type="button" class="'+on('al','right').trim()+'" onclick="_qnAlignApply(\'al\',\'right\')">'+ico('right')+'<span>يمين</span></button>'+
+     '<button type="button" class="'+on('al','center').trim()+'" onclick="_qnAlignApply(\'al\',\'center\')">'+ico('center')+'<span>وسط</span></button>'+
+     '<button type="button" class="'+on('al','left').trim()+'" onclick="_qnAlignApply(\'al\',\'left\')">'+ico('left')+'<span>شمال</span></button></div></div>'+
+   '<div class="qal-hint">بتتطبق على السطر اللي واقف فيه، أو على كل الأسطر اللي محددها.</div>';
+  document.getElementById('modalOverlay').style.display='flex';
+};
+})();
+</script>
 <style id="qn-tbl-css">
 .qn-table td,.qn-table th{padding:8px 10px;min-width:72px;vertical-align:top}
 #qnBody .qn-table td,#qnBody .qn-table th{white-space:normal;position:static}
@@ -66815,6 +66875,31 @@ html body .att-ck-btn:active{transform:scale(.96)}
 #qnTblBar .qtb-del,#qnTblBar .qtb-rm{color:var(--red)}
 #qnTblBar .qtb-seg,#qnTblBar .qtb-ops{display:flex;gap:4px;flex-wrap:wrap}
 #qnTblBar .qtb-hint{font-size:11px;color:var(--muted);padding:0 4px}
+
+#qnBody table.qn-table{width:100%;min-width:0;margin:12px 0;border-collapse:separate;border-spacing:0;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--surface)}
+#qnBody .qn-table th,#qnBody .qn-table td{height:auto!important;padding:9px 11px!important;font-size:calc(15px*var(--app-text-scale,1))!important;line-height:1.45!important;border:0!important;border-bottom:1px solid var(--border)!important;border-inline-start:1px solid var(--border)!important;text-align:start!important;vertical-align:middle;color:var(--text);background:transparent;min-width:64px}
+#qnBody .qn-table tr>:first-child{border-inline-start:0!important}
+#qnBody .qn-table tr:last-child>*{border-bottom:0!important}
+#qnBody .qn-table th{background:color-mix(in srgb,var(--text) 5%,var(--surface))!important;font-weight:800;font-size:calc(13.5px*var(--app-text-scale,1))!important}
+#qnBody .qn-table tr:hover{background:transparent}
+#qnBody .qn-table td:focus,#qnBody .qn-table th:focus{outline:none;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--green) 60%,transparent)}
+#qnBody .qn-table td[inputmode]{font-variant-numeric:tabular-nums;font-weight:600}
+#qnBody .qn-table .qn-calc-row>*{border-top:2px solid var(--border)!important;background:color-mix(in srgb,var(--green) 7%,var(--surface))!important}
+#qnTblSheet{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center}
+#qnTblSheet .qts-bd{position:absolute;inset:0;background:rgba(15,23,34,.4)}
+#qnTblSheet .qts-p{position:relative;width:100%;max-width:520px;background:var(--surface);border-radius:22px 22px 0 0;padding:10px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:var(--shadow-lg)}
+#qnTblSheet .qts-grab{width:38px;height:4px;border-radius:4px;background:var(--border);margin:0 auto 12px}
+#qnTblSheet h3{margin:0 0 12px;font-size:17px;font-weight:800;color:var(--text)}
+#qnTblSheet .qts-card{display:flex;flex-direction:column;gap:3px;width:100%;text-align:start;padding:13px 14px;margin-bottom:8px;border:1px solid var(--border);border-radius:14px;background:var(--surface);font:inherit;color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent}
+#qnTblSheet .qts-card:active{transform:scale(.98)}
+#qnTblSheet .qts-card b{font-size:15px;font-weight:800}
+#qnTblSheet .qts-card span{font-size:12.5px;color:var(--muted);line-height:1.5}
+#qnTblSheet .qts-or{margin:12px 2px 8px;font-size:12px;font-weight:700;color:var(--muted)}
+#qnTblSheet .qts-size{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+#qnTblSheet .qts-st{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px 6px 12px;border:1px solid var(--border);border-radius:12px;color:var(--text);font-size:13px;font-weight:700}
+#qnTblSheet .qts-st button{width:30px;height:30px;border:0;border-radius:9px;background:var(--surface2);color:var(--text);font:inherit;font-size:18px;line-height:1}
+#qnTblSheet .qts-st output{min-width:18px;text-align:center;font-weight:800}
+#qnTblSheet .qts-go{flex:0 0 100%;border:0;border-radius:12px;padding:13px 18px;background:var(--text);color:var(--surface);font:inherit;font-weight:800;font-size:14px}
 </style>
 <script id="qn-tbl-js">
 (function(){
@@ -66911,12 +66996,13 @@ function removeOp(){
   delete active.dataset.op; delete active.dataset.lbl; active.textContent='';
   cleanup(t); hide(); save();
 }
+function setSlot(c,op){c.dataset.op=op;c.dataset.lbl=opLabel(op);c.className='qn-calc-slot';c.contentEditable='false'}
 function placeCaret(c){
   try{c.focus();var r=document.createRange();r.selectNodeContents(c);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r)}catch(e){}
 }
 function addRow(){
   var c=active; if(!c) return; var t=c.closest('table'),ref=c.parentElement,cc=ccOf(t),r=document.createElement('tr');
-  cellsOf(ref).forEach(function(x,i){r.appendChild(mk('td',i===cc))});
+  cellsOf(ref).forEach(function(x,i){var n=mk('td',i===cc),im=x.getAttribute('inputmode');if(im) n.setAttribute('inputmode',im);r.appendChild(n)});
   ref.parentNode.insertBefore(r,isCalcRow(ref)?ref:ref.nextSibling);
   recalcTable(t); var f=cellsOf(r).filter(function(x){return x.contentEditable==='true'})[0]; if(f){setActive(f);placeCaret(f)} save();
 }
@@ -66924,6 +67010,23 @@ function addCol(){
   var c=active; if(!c) return; var t=c.closest('table'),cc=ccOf(t),hd=hdrOf(t),pos=c.cellIndex===cc?cc:c.cellIndex+1;
   rowsOf(t).forEach(function(r){var n=r===hd?mk('th'):mk('td',isCalcRow(r));r.insertBefore(n,r.cells[pos]||null)});
   recalcTable(t); var f=t.rows[c.parentElement.rowIndex].cells[pos]; if(f&&f.contentEditable==='true'){setActive(f);placeCaret(f)} save();
+}
+function dataRowOnly(){
+  var c=active; if(!c) return null; var t=c.closest('table'),r=c.parentElement;
+  if(r===hdrOf(t)||isCalcRow(r)){toast(T('Tap a data row first','اختار صف من البيانات الأول'));return null}
+  return {t:t,r:r,c:c};
+}
+function dupRow(){
+  var x=dataRowOnly(); if(!x) return;
+  var n=x.r.cloneNode(true); x.r.parentNode.insertBefore(n,x.r.nextSibling);
+  recalcTable(x.t); var f=n.cells[x.c.cellIndex]; if(f&&f.contentEditable==='true'){setActive(f);placeCaret(f)} save();
+}
+function moveRow(d){
+  var x=dataRowOnly(); if(!x) return;
+  var sib=d<0?x.r.previousElementSibling:x.r.nextElementSibling;
+  if(!sib||sib===hdrOf(x.t)||isCalcRow(sib)) return;
+  if(d<0) x.r.parentNode.insertBefore(x.r,sib); else x.r.parentNode.insertBefore(sib,x.r);
+  recalcTable(x.t); place(); save(); placeCaret(x.c);
 }
 function after(t,ri,ci){var rs=rowsOf(t),nr=rs[Math.min(ri,rs.length-1)];if(nr&&nr.cells.length) setActive(nr.cells[Math.min(ci,nr.cells.length-1)]);else hide()}
 function delRow(){
@@ -66950,7 +67053,7 @@ function ensureBar(){
   bar.innerHTML='<button type="button" class="qtb-h" data-a="open">⋯ جدول</button><div class="qtb-calc" hidden><div class="qtb-seg"><button type="button" data-scope="col">'+T('Column ↓','العمود ↓')+'</button><button type="button" data-scope="row">'+T('Row ←','الصف ←')+'</button></div><div class="qtb-ops">'+
     OPS.map(function(o){return '<button type="button" data-op="'+o[0]+'">'+T(o[1],o[2])+'</button>'}).join('')+
     '<button type="button" class="qtb-rm" data-rm="1">'+T('Remove','إزالة')+'</button></div><div class="qtb-hint">'+T('Updates automatically when numbers change','بيتحدث لوحده لما الأرقام تتغير')+'</div></div>'+
-    '<div class="qtb-main"><button type="button" data-a="close">إغلاق ×</button><button type="button" data-a="addRow">'+T('+ Row','+ صف')+'</button><button type="button" data-a="addCol">'+T('+ Column','+ عمود')+'</button><button type="button" data-a="delRow">'+T('− Row','− صف')+'</button><button type="button" data-a="delCol">'+T('− Column','− عمود')+'</button><button type="button" class="qtb-sig" data-a="calc">Σ '+T('Calculate','حساب')+'</button><button type="button" class="qtb-del" data-a="delTable">'+T('Delete table','حذف الجدول')+'</button></div>';
+    '<div class="qtb-main"><button type="button" data-a="close">إغلاق ×</button><button type="button" data-a="addRow">+ صف</button><button type="button" data-a="addCol">+ عمود</button><button type="button" class="qtb-sig" data-a="calc">Σ حساب</button><button type="button" data-a="dup">نسخ الصف</button><button type="button" data-a="up">↑</button><button type="button" data-a="down">↓</button><button type="button" data-a="delRow">− صف</button><button type="button" data-a="delCol">− عمود</button><button type="button" class="qtb-del" data-a="delTable">حذف الجدول</button></div>';
   (document.getElementById('notesPageOverlay')||document.body).appendChild(bar);
   bar.addEventListener('mousedown',function(e){e.preventDefault()});
   bar.addEventListener('click',function(e){
@@ -66961,7 +67064,7 @@ function ensureBar(){
     if(d.a==='open'){expanded=true;syncPanel();place();return}
     if(d.a==='close'){expanded=false;calcOpen=false;syncPanel();place();return}
     if(d.a==='calc'){calcOpen=!calcOpen;syncPanel();place();return}
-    ({addRow:addRow,addCol:addCol,delRow:delRow,delCol:delCol,delTable:delTable})[d.a]&&({addRow:addRow,addCol:addCol,delRow:delRow,delCol:delCol,delTable:delTable})[d.a]();
+    var F={addRow:addRow,addCol:addCol,delRow:delRow,delCol:delCol,delTable:delTable,dup:dupRow,up:function(){moveRow(-1)},down:function(){moveRow(1)}}; if(F[d.a]) F[d.a]();
   });
 }
 function syncPanel(){
@@ -66990,7 +67093,8 @@ function place(){
     var min=vt+64,max=vt+vh-h-10;
     if(!expanded){
       bar.style.left='auto';bar.style.transform='none';bar.style.right=Math.max(8,innerWidth-r.right)+'px';
-      bar.style.top=Math.max(min,Math.min(max,r.top-h-6))+'px';return;
+      var tp=r.top-h-6; if(tp<min){tp=r.bottom+6; if(tp>max) tp=min}
+      bar.style.top=Math.max(min,Math.min(max,tp))+'px';return;
     }
     bar.style.left='50%';bar.style.right='auto';bar.style.transform='translateX(-50%)';
     var top=r.top-h-8; if(top<min) top=r.bottom+8;
@@ -67003,11 +67107,10 @@ function cellFromSel(){
   var c=n.closest?n.closest('td,th'):null;
   return (c&&b.contains(c)&&c.closest('table.qn-table'))?c:null;
 }
-window._notesInsertTable=function(){
+function insertEl(t,focus,saved){
   var b=body(); if(!b) return; b.focus();
-  var t=document.createElement('table'),tb=document.createElement('tbody'); t.className='qn-table'; t.appendChild(tb);
-  for(var r=0;r<4;r++){var tr=document.createElement('tr');for(var c=0;c<3;c++) tr.appendChild(mk(r===0?'th':'td'));tb.appendChild(tr)}
   var s=getSelection(),placed=false;
+  if(saved){try{s.removeAllRanges();s.addRange(saved)}catch(e){}}
   if(s&&s.rangeCount&&b.contains(s.anchorNode)){
     var n=s.anchorNode.nodeType===1?s.anchorNode:s.anchorNode.parentNode,inT=n.closest?n.closest('table.qn-table'):null;
     if(inT){var h=inT.closest('.table-scroll')||inT;h.parentNode.insertBefore(t,h.nextSibling)}
@@ -67016,8 +67119,51 @@ window._notesInsertTable=function(){
   }
   if(!placed) b.appendChild(t);
   if(!t.nextSibling){var p=document.createElement('div');p.innerHTML='<br>';t.parentNode.appendChild(p)}
-  var f=t.rows[0].cells[0]; setActive(f); placeCaret(f); save();
+  var f=focus||t.rows[0].cells[0]; recalcTable(t); setActive(f); placeCaret(f); save();
+}
+function build(sp){
+  var t=document.createElement('table'),tb=document.createElement('tbody'),tr,i,c; t.className='qn-table'; t.appendChild(tb);
+  tr=document.createElement('tr'); sp.head.forEach(function(h){var x=mk('th'); if(h) x.textContent=h; tr.appendChild(x)}); tb.appendChild(tr);
+  for(i=0;i<sp.rows;i++){ tr=document.createElement('tr'); for(c=0;c<sp.head.length;c++){var x=mk('td'); if(sp.num&&sp.num.indexOf(c)>-1) x.setAttribute('inputmode','decimal'); tr.appendChild(x)} tb.appendChild(tr); }
+  if(sp.rowOp){ var cc=ensureCol(t); t.rows[0].cells[cc].textContent=sp.rowLabel||'النتيجة'; for(i=1;i<t.rows.length;i++) setSlot(t.rows[i].cells[cc],sp.rowOp); }
+  if(sp.total!=null){ var cr=ensureRow(t); setSlot(cr.cells[sp.total==='res'?ccOf(t):sp.total],'sum'); }
+  return t;
+}
+var TPL={
+  exp:{head:['التاريخ','البند','المبلغ'],rows:5,num:[2],total:2},
+  qty:{head:['البند','الكمية','السعر'],rows:5,num:[1,2],rowOp:'prod',rowLabel:'الإجمالي',total:'res'}
 };
+var shSize={c:3,r:4},shRange=null;
+function closeSheet(){var e=document.getElementById('qnTblSheet'); if(e) e.parentNode.removeChild(e)}
+function openSheet(){
+  closeSheet();
+  var sel=getSelection(); shRange=(sel&&sel.rangeCount&&body()&&body().contains(sel.anchorNode))?sel.getRangeAt(0).cloneRange():null;
+  var d=document.createElement('div'); d.id='qnTblSheet';
+  d.innerHTML='<div class="qts-bd" data-x="1"></div><div class="qts-p"><div class="qts-grab"></div><h3>إدراج جدول</h3>'+
+   '<button type="button" class="qts-card" data-t="exp"><b>جدول مصاريف</b><span>التاريخ · البند · المبلغ، وإجمالي بيتحسب لوحده</span></button>'+
+   '<button type="button" class="qts-card" data-t="qty"><b>كمية × سعر</b><span>البند · الكمية · السعر، وإجمالي كل صف والإجمالي الكلي</span></button>'+
+   '<div class="qts-or">أو جدول فاضي</div>'+
+   '<div class="qts-size"><div class="qts-st"><span>أعمدة</span><span style="display:flex;align-items:center;gap:6px"><button type="button" data-s="c-">−</button><output id="qtsC">'+shSize.c+'</output><button type="button" data-s="c+">+</button></span></div>'+
+   '<div class="qts-st"><span>صفوف</span><span style="display:flex;align-items:center;gap:6px"><button type="button" data-s="r-">−</button><output id="qtsR">'+shSize.r+'</output><button type="button" data-s="r+">+</button></span></div>'+
+   '<button type="button" class="qts-go" data-t="blank">إدراج</button></div></div>';
+  (document.getElementById('notesPageOverlay')||document.body).appendChild(d);
+  d.addEventListener('mousedown',function(e){e.preventDefault()});
+  d.addEventListener('click',function(e){
+    if(e.target.dataset&&e.target.dataset.x){closeSheet();return}
+    var b=e.target.closest('button'); if(!b) return;
+    var k=b.dataset.s;
+    if(k){
+      if(k==='c-') shSize.c=Math.max(2,shSize.c-1); if(k==='c+') shSize.c=Math.min(6,shSize.c+1);
+      if(k==='r-') shSize.r=Math.max(1,shSize.r-1); if(k==='r+') shSize.r=Math.min(20,shSize.r+1);
+      document.getElementById('qtsC').textContent=shSize.c; document.getElementById('qtsR').textContent=shSize.r; return;
+    }
+    var tp=b.dataset.t; if(!tp) return;
+    var sp=TPL[tp]||{head:Array(shSize.c).fill(''),rows:shSize.r};
+    var t=build(sp), f=tp==='blank'?null:t.rows[1].cells[0], sv=shRange;
+    closeSheet(); insertEl(t,f,sv);
+  });
+}
+window._notesInsertTable=openSheet;
 document.addEventListener('selectionchange',function(){var c=cellFromSel();if(c) setActive(c)});
 document.addEventListener('click',function(e){
   var s=e.target.closest&&e.target.closest('#qnBody td.qn-calc-slot'); if(s) setActive(s);
