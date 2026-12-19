@@ -51658,7 +51658,8 @@ const ATT=(function(){
       const _wk=_kd.getFullYear()+'-'+_kd.getMonth()+'-'+_kd.getDate();
       let _wh=''; if(_wk!==_lastWk){ _lastWk=_wk; _wh='<div class="att-wk"><span>'+L('Week of','أسبوع')+' '+esc(_kd.toLocaleDateString(loc(),{day:'numeric',month:'short'}))+'</span></div>'; }
       const _wd=_kd0=>{ try{ return new Date(+k.slice(0,4),+k.slice(5,7)-1,+k.slice(8,10)).toLocaleDateString(loc(),{weekday:'short'}); }catch(e){ return ''; } };
-      const _sb=r.sub?`<button type="button" class="att-ck on" aria-pressed="true" onclick="event.stopPropagation();ATT.toggleSub('${k}')"><i></i><span>${L('Memo submitted to company','تم تقديم المذكرة للشركة')}</span><em>${esc(_subFmt(r.sub))}</em></button>`:`<button type="button" class="att-ck" aria-pressed="false" onclick="event.stopPropagation();ATT.toggleSub('${k}')"><i></i><span>${L('Mark memo as submitted to company','تأكيد تقديم المذكرة للشركة')}</span></button>`;
+      const _tg=`event.stopPropagation();ATT.toggleSub('${k}')`;
+      const _sb=r.sub?`<div class="att-ck-row done"><span class="att-ck-st"><i class="att-ck-ic"></i><span>${L('Submitted to company','تم تقديم المذكرة للشركة')}</span><em>${esc(_subFmt(r.sub))}</em></span><button type="button" class="att-ck-btn undo" onclick="${_tg}">${L('Undo','تراجع')}</button></div>`:`<div class="att-ck-row"><span class="att-ck-st"><i class="att-ck-ic"></i><span>${L('Not submitted yet','لم تُقدَّم للشركة بعد')}</span></span><button type="button" class="att-ck-btn" onclick="${_tg}">${L('Mark submitted','تأكيد التقديم')}</button></div>`;
       return _wh+`<div class="att-note att-st-${r.s}${r.sub?' sub':''}" role="button" tabindex="0" onclick="ATT.openDay('${k}')" onkeydown="if(event.key==='Enter')ATT.openDay('${k}')"><div class="att-note-row"><span class="att-note-d">${parseInt(k.slice(8),10)}<small>${esc(_wd())}</small></span><span class="att-note-b"><b>${x?esc(stLbl(x)):''}${carried?'<i class="att-note-m">'+esc(noteMon)+'</i>':''}</b><span dir="auto">${esc(r.n)}</span></span></div>${_sb}</div>`;
     }).join('');
     const sc=(k,en,ar)=>`<button type="button" class="att-seg${scope===k?' on':''}" aria-pressed="${scope===k}" onclick="ATT.setScope('${k}')">${L(en,ar)}</button>`;
@@ -51715,7 +51716,7 @@ const ATT=(function(){
       </div>
 
       ${_nTot?`<div class="sc-card att-notes"><div class="att-lbl att-nh"><span>${L('Notes this month','ملاحظات الشهر')}</span><em>${_nTot}</em></div>
-        <div class="att-np"><div class="att-np-t"><span>${L('Memos submitted to company','المذكرات المقدّمة للشركة')}</span><b>${_nDone}/${_nTot}</b></div><div class="att-np-bar"><i style="width:${Math.round(_nDone/_nTot*100)}%"></i></div></div>
+        <div class="att-np"><div class="att-np-t"><span>${L('Memos submitted to company','المذكرات المقدّمة للشركة')}</span><b>${_nDone}/${_nTot}<small>${Math.round(_nDone/_nTot*100)}%</small></b></div><div class="att-np-bar"><i style="width:${Math.round(_nDone/_nTot*100)}%"></i></div></div>
         <div class="att-nf" role="group">${[['all',L('All','الكل'),_nTot],['todo',L('Not submitted','لم تُقدَّم'),_nTodo],['done',L('Submitted','تم التقديم'),_nDone]].map(f=>`<button type="button" class="${nf===f[0]?'on':''}" aria-pressed="${nf===f[0]}" onclick="ATT.setNoteFilter('${f[0]}')">${f[1]} <b>${f[2]}</b></button>`).join('')}</div>
         ${notes||`<div class="att-hint">${L('Nothing here','لا يوجد شيء هنا')}</div>`}</div>`:''}
 
@@ -66760,28 +66761,37 @@ html body #mainContent > .wdash-wrap.dv3-dark-v2.dash-privacy #fpHeroCard .dv3h-
 </style>
 
 <style id="att-notes-v2">
-html body .att,html body .att-notes{--ok:var(--success,#1a9d5c)}
-html body .att-note{flex-direction:column;align-items:stretch;gap:11px;padding:14px 14px 12px}
-html body .att-note-row{display:flex;align-items:center;gap:14px;min-width:0}
-html body .att-note-row .att-note-b{flex:1;min-width:0}
-html body .att-note-d{flex-direction:column;gap:2px;line-height:1;font-size:calc(17px*var(--app-text-scale,1))}
-html body .att-note-d small{font-size:9.5px;font-weight:700;letter-spacing:.03em;opacity:.7}
-html body .att-ck{display:flex;align-items:center;gap:9px;width:100%;padding:9px 12px;border:1.5px dashed color-mix(in srgb,var(--muted) 45%,transparent);border-radius:12px;background:transparent;color:var(--muted);font:inherit;font-size:calc(12.5px*var(--app-text-scale,1));font-weight:700;cursor:pointer;text-align:start;-webkit-tap-highlight-color:transparent}
-html body .att-ck i{width:20px;height:20px;flex:none;border-radius:7px;border:2px solid currentColor;display:inline-flex;align-items:center;justify-content:center}
-html body .att-ck em{margin-inline-start:auto;font-style:normal;font-weight:600;font-size:.92em;opacity:.85}
-html body .att-ck.on{border-style:solid;border-color:color-mix(in srgb,var(--ok) 42%,transparent);background:color-mix(in srgb,var(--ok) 11%,var(--surface));color:var(--ok)}
-html body .att-ck.on i{background:var(--ok);border-color:var(--ok)}
-html body .att-ck.on i::after{content:"";width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
-html body .att-ck:active{transform:scale(.98)}
-html body .att-np{margin:2px 2px 12px}
+html body .att,html body .att-notes{--ok:var(--success,#1a9d5c);--wait:#c58a1b}
+html body .att-notes{gap:0!important;padding:16px!important}
+html body .att-nh{margin-bottom:12px}
+html body .att-np{margin:0 0 14px}
 html body .att-np-t{display:flex;justify-content:space-between;align-items:baseline;font-size:calc(12px*var(--app-text-scale,1));font-weight:700;color:var(--muted)}
-html body .att-np-t b{color:var(--ok);font-size:1.1em;letter-spacing:0}
-html body .att-np-bar{height:6px;border-radius:99px;margin-top:7px;background:color-mix(in srgb,var(--ok) 14%,var(--surface));overflow:hidden}
-html body .att-np-bar i{display:block;height:100%;border-radius:99px;background:var(--ok);transition:width .3s}
-html body .att-nf{display:flex;gap:6px;margin:0 0 12px}
-html body .att-nf button{flex:1;padding:9px 6px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--muted);font:inherit;font-size:calc(12px*var(--app-text-scale,1));font-weight:700;white-space:nowrap}
-html body .att-nf button b{margin-inline-start:3px;font-weight:800}
-html body .att-nf button.on{background:color-mix(in srgb,var(--green) 13%,var(--surface));border-color:color-mix(in srgb,var(--green) 40%,transparent);color:var(--green)}
+html body .att-np-t b{color:var(--text);font-size:1.08em;letter-spacing:0}
+html body .att-np-t small{margin-inline-start:7px;font-size:.85em;font-weight:700;color:var(--ok)}
+html body .att-np-bar{height:6px;border-radius:99px;margin-top:8px;background:color-mix(in srgb,var(--text) 8%,var(--surface));overflow:hidden}
+html body .att-np-bar i{display:block;height:100%;border-radius:99px;background:var(--ok);transition:width .35s}
+html body .att-nf{display:flex;gap:2px;padding:3px;margin:0 0 6px;border-radius:12px;background:color-mix(in srgb,var(--text) 6%,var(--surface))}
+html body .att-nf button{flex:1;border:0;background:transparent;border-radius:9px;padding:8px 4px;font:inherit;font-size:calc(12px*var(--app-text-scale,1));font-weight:700;color:var(--muted);white-space:nowrap}
+html body .att-nf button b{margin-inline-start:4px;font-weight:700;opacity:.55}
+html body .att-nf button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.14)}
+html body .att-wk{margin:14px 2px 8px}
+html body #mainContent .att.atp .att-note,html body .att-note{flex-direction:column!important;align-items:stretch!important;gap:0!important;padding:0!important;min-height:0!important;margin-bottom:8px;border-radius:16px;overflow:hidden;box-shadow:none!important;background:var(--surface)!important;border:1px solid var(--border)}
+html body .att-note::before{inset-block:0;width:3px;border-radius:0}
+html body .att-note-row{display:flex;align-items:center;gap:12px;padding:13px 14px 12px}
+html body .att-note-row .att-note-b{flex:1;min-width:0}
+html body .att-note-d{width:42px;height:42px;border-radius:12px;flex-direction:column;gap:2px;line-height:1;font-size:calc(16px*var(--app-text-scale,1));box-shadow:none}
+html body .att-note-d small{font-size:9px;font-weight:700;letter-spacing:.03em;opacity:.7}
+html body .att-ck-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;border-top:1px solid var(--border);background:color-mix(in srgb,var(--text) 2.5%,var(--surface))}
+html body .att-ck-st{display:flex;align-items:center;gap:8px;min-width:0;font-size:calc(12px*var(--app-text-scale,1));font-weight:700;color:var(--muted)}
+html body .att-ck-st em{font-style:normal;font-weight:600;opacity:.8}
+html body .att-ck-ic{width:8px;height:8px;border-radius:50%;flex:none;background:var(--wait)}
+html body .att-ck-row.done{background:color-mix(in srgb,var(--ok) 8%,var(--surface))}
+html body .att-ck-row.done .att-ck-st{color:var(--ok)}
+html body .att-ck-row.done .att-ck-ic{width:16px;height:16px;background:var(--ok);display:inline-flex;align-items:center;justify-content:center}
+html body .att-ck-row.done .att-ck-ic::after{content:"";width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-.5px,-.5px)}
+html body .att-ck-btn{flex:none;border:0;border-radius:99px;padding:7px 14px;font:inherit;font-size:calc(12px*var(--app-text-scale,1));font-weight:800;background:var(--text);color:var(--surface);cursor:pointer;-webkit-tap-highlight-color:transparent}
+html body .att-ck-btn.undo{background:transparent;color:var(--muted);padding:7px 6px;font-weight:700}
+html body .att-ck-btn:active{transform:scale(.96)}
 </style>
 <style id="qn-tbl-css">
 .qn-table td,.qn-table th{padding:8px 10px;min-width:72px;vertical-align:top}
